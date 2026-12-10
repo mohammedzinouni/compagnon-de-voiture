@@ -1,3 +1,5 @@
+import 'textes_traduits.dart';
+
 import 'package:flutter/material.dart';
 
 import 'main.dart';
@@ -31,13 +33,13 @@ class ConfirmationPage extends StatelessWidget {
             const SizedBox(height: 35),
             const Icon(Icons.check_circle, color: jaunePrincipal, size: 90),
             const SizedBox(height: 20),
-            const Text(
+            const TexteTraduit(
               'Réservation confirmée',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 29, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
-            const Text(
+            const TexteTraduit(
               'Votre réservation est confirmée '
               'dans cette démonstration.',
               textAlign: TextAlign.center,
@@ -55,13 +57,13 @@ class ConfirmationPage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 18),
-                  Text('Départ : $heure'),
+                  TexteTraduit('Départ : $heure'),
                   const SizedBox(height: 8),
-                  const Text('Places : 1'),
+                  const TexteTraduit('Places : 1'),
                   const Divider(height: 28),
-                  Text('Conducteur : $chauffeur'),
+                  TexteTraduit('Conducteur : $chauffeur'),
                   const SizedBox(height: 16),
-                  Text(
+                  TexteTraduit(
                     'À payer au conducteur : $prix DH',
                     style: const TextStyle(
                       color: jaunePrincipal,
@@ -80,7 +82,7 @@ class ConfirmationPage extends StatelessWidget {
             const SizedBox(height: 12),
             OutlinedButton(
               onPressed: () => allerAccueil(context),
-              child: const Text(
+              child: const TexteTraduit(
                 "Retour à l'accueil",
                 style: TextStyle(color: jaunePrincipal),
               ),

@@ -1,3 +1,5 @@
+import 'textes_traduits.dart';
+
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -32,7 +34,8 @@ class _ConducteurPageState extends State<ConducteurPage> {
   }
 
   void message(String texte) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texte)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: TexteTraduit(texte)));
   }
 
   Future<void> choisirDocument(String type) async {
@@ -109,7 +112,7 @@ class _ConducteurPageState extends State<ConducteurPage> {
         obscureText: motDePasse && cacher,
         style: const TextStyle(color: texteBlanc),
         decoration: InputDecoration(
-          hintText: titre,
+          hint: TexteTraduit(titre),
           prefixIcon: Icon(icone, color: jaunePrincipal),
           prefixText: prefixe,
           prefixStyle: const TextStyle(color: texteBlanc),
@@ -146,9 +149,10 @@ class _ConducteurPageState extends State<ConducteurPage> {
       ),
       child: ListTile(
         leading: const Icon(Icons.description_outlined, color: jaunePrincipal),
-        title: Text(titre),
-        subtitle: Text(
+        title: TexteTraduit(titre),
+        subtitle: TexteTraduit(
           documents[type]?.name ?? description,
+          activer: documents[type] == null,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: texteGris),
@@ -181,11 +185,11 @@ class _ConducteurPageState extends State<ConducteurPage> {
                 icon: const Icon(Icons.chevron_left),
               ),
               const SizedBox(height: 18),
-              const Text(
+              const TexteTraduit(
                 'Créer un compte',
                 style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
               ),
-              const Text(
+              const TexteTraduit(
                 'Inscription conducteur',
                 style: TextStyle(color: texteGris),
               ),
@@ -202,7 +206,7 @@ class _ConducteurPageState extends State<ConducteurPage> {
                     Expanded(
                       child: TextButton(
                         onPressed: () => Navigator.pop(context),
-                        child: const Text('Passager'),
+                        child: const TexteTraduit('Passager'),
                       ),
                     ),
                     Expanded(
@@ -212,7 +216,7 @@ class _ConducteurPageState extends State<ConducteurPage> {
                           color: jaunePrincipal,
                           borderRadius: BorderRadius.circular(30),
                         ),
-                        child: const Text(
+                        child: const TexteTraduit(
                           'Conducteur',
                           style: TextStyle(
                             color: Colors.black,
@@ -240,7 +244,7 @@ class _ConducteurPageState extends State<ConducteurPage> {
                 motDePasse: true,
               ),
               const SizedBox(height: 15),
-              const Text(
+              const TexteTraduit(
                 'Documents du conducteur',
                 style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
               ),
@@ -268,7 +272,7 @@ class _ConducteurPageState extends State<ConducteurPage> {
                     },
                   ),
                   const Expanded(
-                    child: Text(
+                    child: TexteTraduit(
                       "J'accepte les conditions d'utilisation",
                       style: TextStyle(color: texteGris),
                     ),
@@ -285,7 +289,7 @@ class _ConducteurPageState extends State<ConducteurPage> {
                     backgroundColor: jaunePrincipal,
                     foregroundColor: Colors.black,
                   ),
-                  child: const Text(
+                  child: const TexteTraduit(
                     'Créer mon compte',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
@@ -298,14 +302,14 @@ class _ConducteurPageState extends State<ConducteurPage> {
                     Navigator.pop(context);
                     Navigator.pop(context);
                   },
-                  child: const Text(
+                  child: const TexteTraduit(
                     'Déjà un compte ? Se connecter',
                     style: TextStyle(color: jaunePrincipal),
                   ),
                 ),
               ),
               const Center(
-                child: Text(
+                child: TexteTraduit(
                   'Documents privés : vérification uniquement.',
                   style: TextStyle(color: texteGris, fontSize: 12),
                 ),

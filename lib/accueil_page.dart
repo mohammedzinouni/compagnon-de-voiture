@@ -1,3 +1,7 @@
+import 'textes_traduits.dart';
+import 'langue_service.dart';
+import 'bonjour_utilisateur.dart';
+
 import 'package:flutter/material.dart';
 
 import 'main.dart';
@@ -17,16 +21,25 @@ class _AccueilPageState extends State<AccueilPage> {
 
   DateTime date = DateTime.now();
   int passagers = 1;
+  bool moto = false;
+  final departMoto = TextEditingController();
+  final destinationMoto = TextEditingController();
+
+  String tr(String fr, String en, String ar) =>
+      LangueService.traduire(context, fr: fr, en: en, ar: ar);
 
   @override
   void dispose() {
+    departMoto.dispose();
+    destinationMoto.dispose();
     depart.dispose();
     arrivee.dispose();
     super.dispose();
   }
 
   void message(String texte) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texte)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: TexteTraduit(texte)));
   }
 
   Future<void> choisirDate() async {
@@ -46,6 +59,35 @@ class _AccueilPageState extends State<AccueilPage> {
   }
 
   void rechercher() {
+    if (moto) {
+      final adresse = departMoto.text.trim();
+      final destination = destinationMoto.text.trim();
+      if (adresse.isEmpty ||
+          destination.isEmpty ||
+          adresse.length > 150 ||
+          destination.length > 150 ||
+          adresse.toLowerCase() == destination.toLowerCase()) {
+        message(
+          tr(
+            'Veuillez remplir tous les champs',
+            'Please fill in all fields',
+            'يرجى ملء جميع الحقول',
+          ),
+        );
+        return;
+      }
+      afficherPage(
+        context,
+        ResultatsPage(
+          depart: adresse,
+          arrivee: destination,
+          passagers: 1,
+          typeVehicule: 'moto',
+          dateRecherche: date,
+        ),
+      );
+      return;
+    }
     String villeDepart = depart.text.trim();
     String villeArrivee = arrivee.text.trim();
 
@@ -65,6 +107,7 @@ class _AccueilPageState extends State<AccueilPage> {
         depart: villeDepart,
         arrivee: villeArrivee,
         passagers: passagers,
+        dateRecherche: date,
       ),
     );
   }
@@ -90,7 +133,7 @@ class _AccueilPageState extends State<AccueilPage> {
               controller: controller,
               style: const TextStyle(color: texteBlanc),
               decoration: InputDecoration(
-                labelText: titre,
+                label: TexteTraduit(titre),
                 labelStyle: const TextStyle(color: texteGris),
                 border: InputBorder.none,
               ),
@@ -130,14 +173,14 @@ class _AccueilPageState extends State<AccueilPage> {
                     ),
                   ),
                   const SizedBox(height: 5),
-                  Text(
+                  TexteTraduit(
                     info,
                     style: const TextStyle(color: texteGris, fontSize: 12),
                   ),
                 ],
               ),
             ),
-            Text(
+            TexteTraduit(
               '$prix DH',
               style: const TextStyle(
                 color: jaunePrincipal,
@@ -161,36 +204,90 @@ class _AccueilPageState extends State<AccueilPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Bonjour, Mohammed',
-                style: TextStyle(
-                  color: jaunePrincipal,
-                  fontFamily: 'serif',
-                  fontStyle: FontStyle.italic,
-                  fontSize: 23,
-                ),
-              ),
+              const BonjourUtilisateur(),
               const SizedBox(height: 5),
-              const Text(
+              const TexteTraduit(
                 'Où allez-vous ?',
                 style: TextStyle(fontSize: 29, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 25),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.directions_car_outlined),
+                    label: TexteTraduit('Voiture'),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.two_wheeler),
+                    label: TexteTraduit('Moto'),
+                  ),
+                ],
+                selected: {moto},
+                onSelectionChanged: (choix) =>
+                    setState(() => moto = choix.first),
+              ),
+              const SizedBox(height: 15),
               carteSombre(
                 Column(
                   children: [
-                    champVille('Départ', depart, Icons.radio_button_checked),
-                    IconButton(
-                      onPressed: () {
-                        final temp = depart.text;
-                        setState(() {
-                          depart.text = arrivee.text;
-                          arrivee.text = temp;
-                        });
-                      },
-                      icon: const Icon(Icons.swap_vert, color: jaunePrincipal),
-                    ),
-                    champVille('Arrivée', arrivee, Icons.location_on_outlined),
+                    if (moto) ...[
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.location_city,
+                            color: jaunePrincipal,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              '${tr('Ville', 'City', 'المدينة')} : Oujda',
+                            ),
+                          ),
+                          const Icon(Icons.lock_outline, color: texteGris),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      champVille(
+                        tr(
+                          'Adresse de départ',
+                          'Pickup address',
+                          'عنوان الانطلاق',
+                        ),
+                        departMoto,
+                        Icons.radio_button_checked,
+                      ),
+                      champVille(
+                        tr(
+                          'Adresse de destination',
+                          'Destination address',
+                          'عنوان الوجهة',
+                        ),
+                        destinationMoto,
+                        Icons.location_on_outlined,
+                      ),
+                    ] else ...[
+                      champVille('Départ', depart, Icons.radio_button_checked),
+                      IconButton(
+                        onPressed: () {
+                          final temp = depart.text;
+                          setState(() {
+                            depart.text = arrivee.text;
+                            arrivee.text = temp;
+                          });
+                        },
+                        icon: const Icon(
+                          Icons.swap_vert,
+                          color: jaunePrincipal,
+                        ),
+                      ),
+                      champVille(
+                        'Arrivée',
+                        arrivee,
+                        Icons.location_on_outlined,
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -198,28 +295,47 @@ class _AccueilPageState extends State<AccueilPage> {
                           child: OutlinedButton.icon(
                             onPressed: choisirDate,
                             icon: const Icon(Icons.calendar_month),
-                            label: Text(
+                            label: TexteTraduit(
                               '${date.day}/${date.month}/${date.year}',
                             ),
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: DropdownButtonFormField<int>(
-                            initialValue: passagers,
-                            decoration: const InputDecoration(
-                              labelText: 'Passagers',
-                            ),
-                            items: [1, 2, 3, 4].map((n) {
-                              return DropdownMenuItem(
-                                value: n,
-                                child: Text('$n'),
-                              );
-                            }).toList(),
-                            onChanged: (n) {
-                              setState(() => passagers = n ?? 1);
-                            },
-                          ),
+                          child: moto
+                              ? Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.person_outline,
+                                      color: jaunePrincipal,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        tr(
+                                          '1 passager',
+                                          '1 passenger',
+                                          'راكب واحد',
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : DropdownButtonFormField<int>(
+                                  initialValue: passagers,
+                                  decoration: const InputDecoration(
+                                    label: TexteTraduit('Passagers'),
+                                  ),
+                                  items: [1, 2, 3, 4].map((n) {
+                                    return DropdownMenuItem(
+                                      value: n,
+                                      child: TexteTraduit('$n'),
+                                    );
+                                  }).toList(),
+                                  onChanged: (n) {
+                                    setState(() => passagers = n ?? 1);
+                                  },
+                                ),
                         ),
                       ],
                     ),
@@ -228,26 +344,35 @@ class _AccueilPageState extends State<AccueilPage> {
                   ],
                 ),
               ),
-              const SizedBox(height: 25),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Trajets populaires',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
-                  ),
-                  TextButton(
-                    onPressed: rechercher,
-                    child: const Text(
-                      'Voir tout',
-                      style: TextStyle(color: jaunePrincipal),
+              if (!moto) ...[
+                const SizedBox(height: 25),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const TexteTraduit(
+                      'Trajets populaires',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 19,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              trajetPopulaire('Nador', "Aujourd'hui · 08:30 · 3 places", 35),
-              trajetPopulaire('Fès', 'Demain · 07:00 · 2 places', 120),
-              trajetPopulaire('Berkane', "Aujourd'hui · 17:15 · 4 places", 20),
+                    TextButton(
+                      onPressed: rechercher,
+                      child: const TexteTraduit(
+                        'Voir tout',
+                        style: TextStyle(color: jaunePrincipal),
+                      ),
+                    ),
+                  ],
+                ),
+                trajetPopulaire('Nador', "Aujourd'hui · 08:30 · 3 places", 35),
+                trajetPopulaire('Fès', 'Demain · 07:00 · 2 places', 120),
+                trajetPopulaire(
+                  'Berkane',
+                  "Aujourd'hui · 17:15 · 4 places",
+                  20,
+                ),
+              ],
             ],
           ),
         ),

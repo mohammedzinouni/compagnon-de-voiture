@@ -1,13 +1,16 @@
+import 'textes_traduits.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import 'navigation_connexion.dart';
+import 'connexion_google.dart';
+
+import 'package:google_sign_in/google_sign_in.dart';
 
 import 'main.dart';
 import 'inscription_page.dart';
-import 'accueil_page.dart';
-
-// =====================================
-// PAGE 2 : CONNEXION
-// =====================================
 
 class ConnexionPage extends StatefulWidget {
   const ConnexionPage({super.key});
@@ -22,6 +25,7 @@ class _ConnexionPageState extends State<ConnexionPage> {
 
   bool cacherMotDePasse = true;
   bool souvenir = false;
+  bool chargement = false;
 
   @override
   void dispose() {
@@ -30,20 +34,392 @@ class _ConnexionPageState extends State<ConnexionPage> {
     super.dispose();
   }
 
-  // CONNEXION PROVISOIRE
-  void seConnecter() {
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (context) => const AccueilPage()),
-      (route) => false,
+  // =====================================
+  // AFFICHER MESSAGE
+  // =====================================
+
+  void afficherMessage(String texte) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: TexteTraduit(texte)));
+  }
+
+  // =====================================
+  // VERIFICATION EMAIL
+  // =====================================
+
+  bool emailValide(String email) {
+    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email);
+  }
+
+  // =====================================
+  // CONNEXION CLASSIQUE FIREBASE
+  // =====================================
+  Future<void> seConnecterGoogle() async {
+    if (chargement) return;
+
+    setState(() {
+      chargement = true;
+    });
+
+    try {
+      final succes = await ConnexionGoogle.connecter(context);
+
+      if (!mounted || !succes) return;
+
+      await NavigationConnexion.ouvrir(context);
+    } on GoogleSignInException catch (e) {
+      if (!mounted) return;
+
+      if (e.code != GoogleSignInExceptionCode.canceled) {
+        afficherMessage('Erreur Google : ${e.code.name}');
+      }
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
+      if (e.code == 'account-exists-with-different-credential') {
+        afficherMessage('Connectez-vous avec votre méthode habituelle.');
+      } else if (e.code == 'network-request-failed') {
+        afficherMessage('Vérifiez votre connexion Internet');
+      } else {
+        afficherMessage('Erreur Firebase : ${e.code}');
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      afficherMessage(e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) {
+        setState(() {
+          chargement = false;
+        });
+      }
+    }
+  }
+
+  Future<void> seConnecter() async {
+    if (chargement) return;
+
+    final email = emailController.text.trim();
+    final motDePasse = passwordController.text;
+
+    if (email.isEmpty || motDePasse.isEmpty) {
+      afficherMessage('Remplissez tous les champs');
+      return;
+    }
+
+    if (!emailValide(email)) {
+      afficherMessage('Adresse email invalide');
+      return;
+    }
+
+    setState(() {
+      chargement = true;
+    });
+
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email,
+        password: motDePasse,
+      );
+
+      if (!mounted) return;
+
+      await NavigationConnexion.ouvrir(context);
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
+      switch (e.code) {
+        case 'invalid-credential':
+        case 'user-not-found':
+        case 'wrong-password':
+          afficherMessage('Email ou mot de passe incorrect');
+          break;
+
+        case 'invalid-email':
+          afficherMessage('Adresse email invalide');
+          break;
+
+        case 'user-disabled':
+          afficherMessage('Ce compte est désactivé');
+          break;
+
+        case 'network-request-failed':
+          afficherMessage('Vérifiez votre connexion Internet');
+          break;
+
+        case 'too-many-requests':
+          afficherMessage('Trop de tentatives. Réessayez plus tard.');
+          break;
+
+        default:
+          afficherMessage('Erreur de connexion : ${e.code}');
+      }
+    } catch (e) {
+      debugPrint('ERREUR CONNEXION : ${e.runtimeType}');
+      afficherMessage('Impossible de terminer la connexion');
+    } finally {
+      if (mounted) {
+        setState(() {
+          chargement = false;
+        });
+      }
+    }
+  }
+
+  // =====================================
+  // MOT DE PASSE OUBLIE
+  // =====================================
+
+  Future<void> motDePasseOublie() async {
+    if (chargement) return;
+
+    String email = emailController.text.trim();
+
+    final formulaire = GlobalKey<FormState>();
+
+    final confirmation = await showDialog<String>(
+      context: context,
+
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: carteNoire,
+
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+
+        title: const TexteTraduit(
+          'Mot de passe oublié ?',
+
+          style: TextStyle(color: jaunePrincipal, fontWeight: FontWeight.bold),
+        ),
+
+        content: SingleChildScrollView(
+          child: Form(
+            key: formulaire,
+
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+
+              children: [
+                const Icon(Icons.lock_reset, color: jaunePrincipal, size: 55),
+
+                const SizedBox(height: 15),
+
+                const TexteTraduit(
+                  'Saisissez votre adresse email '
+                  'pour recevoir un lien de '
+                  'réinitialisation.',
+
+                  textAlign: TextAlign.center,
+
+                  style: TextStyle(color: texteGris),
+                ),
+
+                const SizedBox(height: 20),
+
+                TextFormField(
+                  initialValue: email,
+
+                  keyboardType: TextInputType.emailAddress,
+
+                  style: const TextStyle(color: texteBlanc),
+
+                  decoration: InputDecoration(
+                    hint: TexteTraduit('Adresse email'),
+
+                    prefixIcon: const Icon(
+                      Icons.mail_outline,
+                      color: jaunePrincipal,
+                    ),
+
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                  ),
+
+                  onChanged: (valeur) {
+                    email = valeur.trim();
+                  },
+
+                  validator: (valeur) {
+                    if (valeur == null || valeur.trim().isEmpty) {
+                      return traduireValidation('Saisissez votre email');
+                    }
+
+                    if (!emailValide(valeur.trim())) {
+                      return traduireValidation('Adresse email invalide');
+                    }
+
+                    return null;
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+            },
+
+            child: const TexteTraduit(
+              'Annuler',
+              style: TextStyle(color: texteGris),
+            ),
+          ),
+
+          ElevatedButton(
+            onPressed: () {
+              if (formulaire.currentState?.validate() == true) {
+                Navigator.pop(dialogContext, email.trim());
+              }
+            },
+
+            style: ElevatedButton.styleFrom(
+              backgroundColor: jaunePrincipal,
+              foregroundColor: Colors.black,
+            ),
+
+            child: const TexteTraduit('Envoyer'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || confirmation == null || chargement) {
+      return;
+    }
+
+    setState(() {
+      chargement = true;
+    });
+
+    bool demandeTraitee = false;
+
+    try {
+      // LANGUE FRANCAISE
+
+      await FirebaseAuth.instance.setLanguageCode('fr');
+
+      // ENVOYER EMAIL DE REINITIALISATION
+
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: confirmation);
+
+      demandeTraitee = true;
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
+      switch (e.code) {
+        case 'user-not-found':
+          // Ne pas reveler si un compte existe.
+          demandeTraitee = true;
+          break;
+
+        case 'invalid-email':
+          afficherMessage('Adresse email invalide');
+          break;
+
+        case 'network-request-failed':
+          afficherMessage('Vérifiez votre connexion Internet');
+          break;
+
+        case 'too-many-requests':
+          afficherMessage('Trop de tentatives. Réessayez plus tard.');
+          break;
+
+        default:
+          afficherMessage('Impossible de traiter la demande : ${e.code}');
+      }
+    } catch (_) {
+      afficherMessage('Impossible de traiter la demande');
+    } finally {
+      if (mounted) {
+        setState(() {
+          chargement = false;
+        });
+      }
+    }
+
+    if (!mounted || !demandeTraitee) return;
+
+    // =====================================
+    // CONFIRMATION
+    // =====================================
+
+    await showDialog<void>(
+      context: context,
+
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: carteNoire,
+
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+
+        title: const TexteTraduit(
+          'Vérifiez votre boîte mail',
+
+          textAlign: TextAlign.center,
+
+          style: TextStyle(color: jaunePrincipal),
+        ),
+
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+
+          children: [
+            const Icon(
+              Icons.mark_email_read_outlined,
+              color: Colors.greenAccent,
+              size: 65,
+            ),
+
+            const SizedBox(height: 20),
+
+            TexteTraduit(
+              'Si un compte correspond à cette '
+              'adresse, vous recevrez un lien '
+              'de réinitialisation :\n\n'
+              '$confirmation',
+
+              textAlign: TextAlign.center,
+
+              style: const TextStyle(color: texteBlanc),
+            ),
+
+            const SizedBox(height: 15),
+
+            const TexteTraduit(
+              'Pensez aussi à vérifier vos spams.',
+
+              textAlign: TextAlign.center,
+
+              style: TextStyle(color: texteGris, fontSize: 13),
+            ),
+          ],
+        ),
+
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+            },
+
+            child: const TexteTraduit(
+              'Compris',
+
+              style: TextStyle(color: jaunePrincipal),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  void afficherMessage(String texte) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texte)));
-  }
+  // =====================================
+  // CHAMP DE CONNEXION
+  // =====================================
 
-  // CHAMP DE TEXTE
   Widget champConnexion(
     String titre,
     IconData icone,
@@ -53,13 +429,19 @@ class _ConnexionPageState extends State<ConnexionPage> {
   }) {
     return Container(
       height: 57,
+
       margin: const EdgeInsets.only(bottom: 14),
+
       padding: const EdgeInsets.only(left: 18, right: 7),
+
       decoration: BoxDecoration(
         color: carteNoire,
+
         borderRadius: BorderRadius.circular(30),
+
         border: Border.all(color: texteGris.withAlpha(40)),
       ),
+
       child: Row(
         children: [
           Icon(icone, color: jaunePrincipal, size: 23),
@@ -69,13 +451,23 @@ class _ConnexionPageState extends State<ConnexionPage> {
           Expanded(
             child: TextField(
               controller: controller,
+              enabled: !chargement,
               keyboardType: clavier,
+
               obscureText: password && cacherMotDePasse,
+
+              autocorrect: !password,
+              enableSuggestions: !password,
+
               cursorColor: jaunePrincipal,
+
               style: const TextStyle(color: texteBlanc, fontSize: 16),
+
               decoration: InputDecoration(
                 border: InputBorder.none,
-                hintText: titre,
+
+                hint: TexteTraduit(titre),
+
                 hintStyle: const TextStyle(color: texteGris, fontSize: 15),
               ),
             ),
@@ -88,10 +480,12 @@ class _ConnexionPageState extends State<ConnexionPage> {
                   cacherMotDePasse = !cacherMotDePasse;
                 });
               },
+
               icon: Icon(
                 cacherMotDePasse
                     ? Icons.visibility_outlined
                     : Icons.visibility_off_outlined,
+
                 color: texteGris,
               ),
             ),
@@ -100,28 +494,40 @@ class _ConnexionPageState extends State<ConnexionPage> {
     );
   }
 
-  // BOUTON GOOGLE OU FACEBOOK
+  // =====================================
+  // BOUTONS GOOGLE ET FACEBOOK
+  // =====================================
+
   Widget boutonSocial(String titre, Widget logo, VoidCallback action) {
     return SizedBox(
       width: double.infinity,
       height: 55,
+
       child: OutlinedButton(
-        onPressed: action,
+        onPressed: chargement ? null : action,
+
         style: OutlinedButton.styleFrom(
           backgroundColor: carteNoire,
+
           side: BorderSide(color: texteGris.withAlpha(40)),
+
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(30),
           ),
         ),
+
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
+
           children: [
             logo,
+
             const SizedBox(width: 13),
+
             Flexible(
-              child: Text(
+              child: TexteTraduit(
                 titre,
+
                 style: const TextStyle(
                   color: texteBlanc,
                   fontSize: 16,
@@ -136,195 +542,263 @@ class _ConnexionPageState extends State<ConnexionPage> {
   }
 
   // =====================================
-  // DESIGN PRINCIPAL
+  // INTERFACE PRINCIPALE
   // =====================================
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: fondNoir,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 430),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 27, vertical: 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // RETOUR
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    style: IconButton.styleFrom(backgroundColor: carteNoire),
-                    icon: const Icon(
-                      Icons.chevron_left_rounded,
-                      color: texteBlanc,
-                      size: 28,
-                    ),
-                  ),
+    return PopScope(
+      canPop: !chargement,
 
-                  const SizedBox(height: 25),
+      child: Scaffold(
+        backgroundColor: fondNoir,
 
-                  // TITRE
-                  const Text(
-                    'Connexion',
-                    style: TextStyle(
-                      color: texteBlanc,
-                      fontSize: 38,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 430),
 
-                  const SizedBox(height: 7),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 27,
+                  vertical: 18,
+                ),
 
-                  const Text(
-                    'Connectez-vous pour retrouver vos trajets.',
-                    style: TextStyle(color: texteGris, fontSize: 15),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
 
-                  const SizedBox(height: 30),
+                  children: [
+                    // BOUTON RETOUR
 
-                  // EMAIL
-                  champConnexion(
-                    'Email',
-                    Icons.mail_outline_rounded,
-                    emailController,
-                    clavier: TextInputType.emailAddress,
-                  ),
+                    IconButton(
+                      onPressed: chargement
+                          ? null
+                          : () {
+                              if (Navigator.canPop(context)) {
+                                Navigator.pop(context);
+                              } else {
+                                Navigator.pushReplacement(
+                                  context,
 
-                  // MOT DE PASSE
-                  champConnexion(
-                    'Mot de passe',
-                    Icons.lock_outline_rounded,
-                    passwordController,
-                    password: true,
-                  ),
+                                  MaterialPageRoute(
+                                    builder: (_) => const PageBienvenue(),
+                                  ),
+                                );
+                              }
+                            },
 
-                  // SE SOUVENIR DE MOI
-                  Row(
-                    children: [
-                      Checkbox(
-                        value: souvenir,
-                        activeColor: jaunePrincipal,
-                        checkColor: Colors.black,
-                        side: const BorderSide(color: jaunePrincipal),
-                        onChanged: (valeur) {
-                          setState(() {
-                            souvenir = valeur ?? false;
-                          });
-                        },
-                      ),
+                      style: IconButton.styleFrom(backgroundColor: carteNoire),
 
-                      const Expanded(
-                        child: Text(
-                          'Se souvenir de moi',
-                          style: TextStyle(color: texteGris, fontSize: 12),
-                        ),
-                      ),
-
-                      TextButton(
-                        onPressed: () {
-                          afficherMessage('Mot de passe oublié : à venir');
-                        },
-                        child: const Text(
-                          'Mot de passe oublié ?',
-                          style: TextStyle(color: jaunePrincipal, fontSize: 12),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 18),
-
-                  // SE CONNECTER
-                  SizedBox(
-                    width: double.infinity,
-                    height: 56,
-                    child: ElevatedButton(
-                      onPressed: seConnecter,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: jaunePrincipal,
-                        foregroundColor: Colors.black,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                      ),
-                      child: const Text(
-                        'Se connecter',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      icon: const Icon(
+                        Icons.chevron_left_rounded,
+                        color: texteBlanc,
+                        size: 28,
                       ),
                     ),
-                  ),
 
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 25),
 
-                  // SEPARATEUR
-                  Row(
-                    children: [
-                      Expanded(child: Divider(color: texteGris.withAlpha(60))),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 15),
-                        child: Text('ou', style: TextStyle(color: texteGris)),
+                    // TITRE
+                    const TexteTraduit(
+                      'Connexion',
+
+                      style: TextStyle(
+                        color: texteBlanc,
+                        fontSize: 38,
+                        fontWeight: FontWeight.bold,
                       ),
-                      Expanded(child: Divider(color: texteGris.withAlpha(60))),
-                    ],
-                  ),
+                    ),
 
-                  const SizedBox(height: 22),
+                    const SizedBox(height: 7),
 
-                  // GOOGLE
-                  boutonSocial('Continuer avec Google', const LogoGoogle(), () {
-                    afficherMessage('Connexion Google à venir');
-                  }),
+                    const TexteTraduit(
+                      'Connectez-vous pour retrouver '
+                      'vos trajets.',
 
-                  const SizedBox(height: 14),
+                      style: TextStyle(color: texteGris, fontSize: 15),
+                    ),
 
-                  // FACEBOOK
-                  boutonSocial(
-                    'Continuer avec Facebook',
-                    const LogoFacebook(),
-                    () {
-                      afficherMessage('Connexion Facebook à venir');
-                    },
-                  ),
+                    const SizedBox(height: 30),
 
-                  const SizedBox(height: 65),
+                    // EMAIL
+                    champConnexion(
+                      'Email',
+                      Icons.mail_outline_rounded,
+                      emailController,
 
-                  // CREER UN COMPTE
-                  Center(
-                    child: Wrap(
-                      alignment: WrapAlignment.center,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                      clavier: TextInputType.emailAddress,
+                    ),
+
+                    // MOT DE PASSE
+                    champConnexion(
+                      'Mot de passe',
+                      Icons.lock_outline_rounded,
+                      passwordController,
+
+                      password: true,
+                    ),
+
+                    // OPTIONS DE CONNEXION
+                    Row(
                       children: [
-                        const Text(
-                          'Pas encore de compte ?',
-                          style: TextStyle(color: texteGris, fontSize: 14),
+                        Checkbox(
+                          value: souvenir,
+                          activeColor: jaunePrincipal,
+                          checkColor: Colors.black,
+
+                          side: const BorderSide(color: jaunePrincipal),
+
+                          onChanged: chargement
+                              ? null
+                              : (valeur) {
+                                  setState(() {
+                                    souvenir = valeur ?? false;
+                                  });
+                                },
                         ),
 
+                        const Expanded(
+                          child: TexteTraduit(
+                            'Se souvenir de moi',
+
+                            style: TextStyle(color: texteGris, fontSize: 12),
+                          ),
+                        ),
+
+                        // MOT DE PASSE OUBLIE
                         TextButton(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => const InscriptionPage(),
-                              ),
-                            );
-                          },
-                          child: const Text(
-                            'Créer un compte',
+                          onPressed: chargement ? null : motDePasseOublie,
+
+                          child: const TexteTraduit(
+                            'Mot de passe oublié ?',
+
                             style: TextStyle(
                               color: jaunePrincipal,
-                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
                             ),
                           ),
                         ),
                       ],
                     ),
-                  ),
-                ],
+
+                    const SizedBox(height: 18),
+
+                    // BOUTON CONNEXION
+                    SizedBox(
+                      width: double.infinity,
+                      height: 56,
+
+                      child: ElevatedButton(
+                        onPressed: chargement ? null : seConnecter,
+
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: jaunePrincipal,
+                          foregroundColor: Colors.black,
+
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(30),
+                          ),
+                        ),
+
+                        child: chargement
+                            ? const SizedBox(
+                                width: 25,
+                                height: 25,
+
+                                child: CircularProgressIndicator(
+                                  color: jaunePrincipal,
+                                  strokeWidth: 3,
+                                ),
+                              )
+                            : const TexteTraduit(
+                                'Se connecter',
+
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    // SEPARATEUR
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Divider(color: texteGris.withAlpha(60)),
+                        ),
+
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 15),
+
+                          child: TexteTraduit(
+                            'ou',
+                            style: TextStyle(color: texteGris),
+                          ),
+                        ),
+
+                        Expanded(
+                          child: Divider(color: texteGris.withAlpha(60)),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 22),
+
+                    // GOOGLE
+                    boutonSocial(
+                      'Continuer avec Google',
+                      const LogoGoogle(),
+                      seConnecterGoogle,
+                    ),
+
+                    const SizedBox(height: 14),
+
+                    const SizedBox(height: 65),
+
+                    // CREER UN COMPTE
+                    Center(
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+
+                        crossAxisAlignment: WrapCrossAlignment.center,
+
+                        children: [
+                          const TexteTraduit(
+                            'Pas encore de compte ?',
+
+                            style: TextStyle(color: texteGris, fontSize: 14),
+                          ),
+
+                          TextButton(
+                            onPressed: chargement
+                                ? null
+                                : () {
+                                    Navigator.push(
+                                      context,
+
+                                      MaterialPageRoute(
+                                        builder: (_) => const InscriptionPage(),
+                                      ),
+                                    );
+                                  },
+
+                            child: const TexteTraduit(
+                              'Créer un compte',
+
+                              style: TextStyle(
+                                color: jaunePrincipal,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -335,7 +809,7 @@ class _ConnexionPageState extends State<ConnexionPage> {
 }
 
 // =====================================
-// LOGO GOOGLE EN SVG
+// LOGO GOOGLE
 // =====================================
 
 class LogoGoogle extends StatelessWidget {
@@ -357,7 +831,7 @@ class LogoGoogle extends StatelessWidget {
 }
 
 // =====================================
-// LOGO FACEBOOK EN SVG
+// LOGO FACEBOOK
 // =====================================
 
 class LogoFacebook extends StatelessWidget {

@@ -1,3 +1,5 @@
+import 'textes_traduits.dart';
+
 import 'package:flutter/material.dart';
 
 import 'main.dart';
@@ -26,7 +28,7 @@ class DetailTrajetPage extends StatelessWidget {
       backgroundColor: fondNoir,
       appBar: AppBar(
         backgroundColor: fondNoir,
-        title: const Text('Détail du trajet'),
+        title: const TexteTraduit('Détail du trajet'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(24),
@@ -39,7 +41,10 @@ class DetailTrajetPage extends StatelessWidget {
                   color: jaunePrincipal,
                   size: 90,
                 ),
-                Text('1 h 20 en voiture', style: TextStyle(color: texteGris)),
+                TexteTraduit(
+                  '1 h 20 en voiture',
+                  style: TextStyle(color: texteGris),
+                ),
               ],
             ),
           ),
@@ -52,7 +57,7 @@ class DetailTrajetPage extends StatelessWidget {
                     color: jaunePrincipal,
                   ),
                   title: Text(depart),
-                  subtitle: const Text('Gare routière'),
+                  subtitle: const TexteTraduit('Gare routière'),
                   trailing: Text(heure),
                 ),
                 const Divider(),
@@ -62,7 +67,7 @@ class DetailTrajetPage extends StatelessWidget {
                     color: jaunePrincipal,
                   ),
                   title: Text(arrivee),
-                  subtitle: const Text('Centre-ville'),
+                  subtitle: const TexteTraduit('Centre-ville'),
                 ),
               ],
             ),
@@ -74,27 +79,27 @@ class DetailTrajetPage extends StatelessWidget {
                 child: Icon(Icons.person, color: Colors.black),
               ),
               title: Text(chauffeur),
-              subtitle: const Text('4,9 ★ · Dacia Logan grise'),
+              subtitle: const TexteTraduit('4,9 ★ · Dacia Logan grise'),
             ),
           ),
           carteSombre(
             const Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                Text('3 places'),
-                Text('Petit bagage'),
-                Text('Espèces'),
+                TexteTraduit('3 places'),
+                TexteTraduit('Petit bagage'),
+                TexteTraduit('Espèces'),
               ],
             ),
           ),
           const SizedBox(height: 14),
-          const Text(
+          const TexteTraduit(
             'Frais de gasoil partagés à parts égales.',
             textAlign: TextAlign.center,
             style: TextStyle(color: texteGris),
           ),
           const SizedBox(height: 30),
-          Text(
+          TexteTraduit(
             'Prix par place : $prix DH',
             style: const TextStyle(
               color: jaunePrincipal,

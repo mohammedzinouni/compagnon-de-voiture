@@ -46,3 +46,14 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+*.bak
+*.backup.json
+backup_*/
+.env
+.env.*
+!.env.example
+**/serviceAccountKey.json
+**/*firebase-adminsdk*.json
+**/secrets/
+**/FiftyFifty_secrets/
