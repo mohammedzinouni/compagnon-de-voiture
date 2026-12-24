@@ -7,7 +7,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 
+import 'carte_trajet_page.dart';
 import 'main.dart';
 import 'avis_page.dart';
 import 'navigation.dart';
@@ -1680,6 +1682,8 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
   late final TextEditingController departController;
   late final TextEditingController arriveeController;
   late final TextEditingController prixController;
+  LatLng? departCarte;
+  LatLng? destinationCarte;
 
   late DateTime dateChoisie;
   late TimeOfDay heureChoisie;
@@ -1845,6 +1849,39 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
     setState(() => heureChoisie = resultat);
   }
 
+  Future<void> selectionnerSurCarte(PointCarteTrajet point) async {
+    final selection = await Navigator.of(context).push<SelectionCarteTrajet>(
+      MaterialPageRoute(
+        builder: (_) => CarteTrajetPage(
+          departInitial: departCarte,
+          destinationInitiale: destinationCarte,
+          pointSelectionneInitial: point,
+        ),
+      ),
+    );
+    if (!mounted || selection == null) return;
+    setState(() {
+      departCarte = selection.depart;
+      destinationCarte = selection.destination;
+    });
+  }
+
+  void effacerPointCarte(PointCarteTrajet point) {
+    setState(() {
+      if (point == PointCarteTrajet.depart) {
+        departCarte = null;
+      } else {
+        destinationCarte = null;
+      }
+    });
+  }
+
+  String textePointCarte(LatLng? point) => point == null
+      ? tr('Choisir sur la carte', 'Choose on map', 'اختر على الخريطة')
+      : '${tr('Carte', 'Map', 'الخريطة')} : '
+            '${point.latitude.toStringAsFixed(5)}, '
+            '${point.longitude.toStringAsFixed(5)}';
+
   // =====================================
   // ENREGISTRER MODIFICATION
   // =====================================
@@ -1991,7 +2028,13 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
     IconData icone,
     TextEditingController controller, {
     TextInputType clavier = TextInputType.text,
+    PointCarteTrajet? pointCarte,
   }) {
+    final coordonnees = pointCarte == PointCarteTrajet.depart
+        ? departCarte
+        : pointCarte == PointCarteTrajet.destination
+        ? destinationCarte
+        : null;
     return Padding(
       padding: const EdgeInsets.only(bottom: 15),
 
@@ -1999,12 +2042,35 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
         controller: controller,
         keyboardType: clavier,
         enabled: !modificationEnCours,
+        onChanged: (_) {
+          if (coordonnees != null && pointCarte != null) {
+            effacerPointCarte(pointCarte);
+          }
+        },
         style: const TextStyle(color: texteBlanc),
 
         decoration: InputDecoration(
           label: TexteTraduit(titre),
           labelStyle: const TextStyle(color: texteGris),
           prefixIcon: Icon(icone, color: jaunePrincipal),
+          helperText: coordonnees == null ? null : textePointCarte(coordonnees),
+          helperStyle: const TextStyle(color: jaunePrincipal),
+          suffixIcon: pointCarte == null
+              ? null
+              : IconButton(
+                  tooltip: tr(
+                    'Choisir sur la carte',
+                    'Choose on map',
+                    'اختر على الخريطة',
+                  ),
+                  onPressed: modificationEnCours
+                      ? null
+                      : () => selectionnerSurCarte(pointCarte),
+                  icon: Icon(
+                    Icons.map_outlined,
+                    color: coordonnees == null ? texteGris : jaunePrincipal,
+                  ),
+                ),
           filled: true,
           fillColor: carteNoire,
           border: OutlineInputBorder(
@@ -2151,6 +2217,7 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
                           : 'Ville de départ',
                       Icons.radio_button_checked,
                       departController,
+                      pointCarte: PointCarteTrajet.depart,
                     ),
 
                     champ(
@@ -2163,6 +2230,7 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
                           : "Ville d'arrivée",
                       Icons.location_on_outlined,
                       arriveeController,
+                      pointCarte: PointCarteTrajet.destination,
                     ),
 
                     Row(

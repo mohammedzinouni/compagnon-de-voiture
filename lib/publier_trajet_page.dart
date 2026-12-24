@@ -7,7 +7,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
+import 'package:latlong2/latlong.dart';
 
+import 'carte_trajet_page.dart';
 import 'main.dart';
 import 'navigation.dart';
 
@@ -28,6 +30,8 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
   final arriveeController = TextEditingController();
 
   final prixController = TextEditingController();
+  LatLng? departCarte;
+  LatLng? destinationCarte;
 
   DateTime dateChoisie = DateTime.now();
 
@@ -103,6 +107,8 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
         maximumPlaces = capacite;
         places = capacite < 3 ? capacite : 3;
         arriveeController.clear();
+        departCarte = null;
+        destinationCarte = null;
       });
     } catch (e) {
       if (!mounted) return;
@@ -188,6 +194,39 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
       });
     }
   }
+
+  Future<void> selectionnerSurCarte(PointCarteTrajet point) async {
+    final selection = await Navigator.of(context).push<SelectionCarteTrajet>(
+      MaterialPageRoute(
+        builder: (_) => CarteTrajetPage(
+          departInitial: departCarte,
+          destinationInitiale: destinationCarte,
+          pointSelectionneInitial: point,
+        ),
+      ),
+    );
+    if (!mounted || selection == null) return;
+    setState(() {
+      departCarte = selection.depart;
+      destinationCarte = selection.destination;
+    });
+  }
+
+  void effacerPointCarte(PointCarteTrajet point) {
+    setState(() {
+      if (point == PointCarteTrajet.depart) {
+        departCarte = null;
+      } else {
+        destinationCarte = null;
+      }
+    });
+  }
+
+  String textePointCarte(LatLng? point) => point == null
+      ? tr('Choisir sur la carte', 'Choose on map', 'اختر على الخريطة')
+      : '${tr('Carte', 'Map', 'الخريطة')} : '
+            '${point.latitude.toStringAsFixed(5)}, '
+            '${point.longitude.toStringAsFixed(5)}';
 
   // =====================================
   // PUBLIER UN VRAI TRAJET
@@ -421,7 +460,13 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
     IconData icone,
     TextEditingController controller, {
     TextInputType clavier = TextInputType.text,
+    PointCarteTrajet? pointCarte,
   }) {
+    final coordonnees = pointCarte == PointCarteTrajet.depart
+        ? departCarte
+        : pointCarte == PointCarteTrajet.destination
+        ? destinationCarte
+        : null;
     return Padding(
       padding: const EdgeInsets.only(bottom: 13),
 
@@ -433,6 +478,11 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
         keyboardType: clavier,
 
         style: const TextStyle(color: texteBlanc, fontSize: 16),
+        onChanged: (_) {
+          if (coordonnees != null && pointCarte != null) {
+            effacerPointCarte(pointCarte);
+          }
+        },
 
         decoration: InputDecoration(
           label: TexteTraduit(titre),
@@ -440,6 +490,24 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
           labelStyle: const TextStyle(color: texteGris),
 
           prefixIcon: Icon(icone, color: jaunePrincipal),
+          helperText: coordonnees == null ? null : textePointCarte(coordonnees),
+          helperStyle: const TextStyle(color: jaunePrincipal),
+          suffixIcon: pointCarte == null
+              ? null
+              : IconButton(
+                  tooltip: tr(
+                    'Choisir sur la carte',
+                    'Choose on map',
+                    'اختر على الخريطة',
+                  ),
+                  onPressed: publicationEnCours
+                      ? null
+                      : () => selectionnerSurCarte(pointCarte),
+                  icon: Icon(
+                    Icons.map_outlined,
+                    color: coordonnees == null ? texteGris : jaunePrincipal,
+                  ),
+                ),
 
           filled: true,
 
@@ -574,6 +642,7 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
                       ),
                       Icons.radio_button_checked,
                       departController,
+                      pointCarte: PointCarteTrajet.depart,
                     ),
                     champ(
                       tr(
@@ -583,17 +652,20 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
                       ),
                       Icons.location_on_outlined,
                       arriveeController,
+                      pointCarte: PointCarteTrajet.destination,
                     ),
                   ] else ...[
                     champ(
                       'Ville de départ',
                       Icons.radio_button_checked,
                       departController,
+                      pointCarte: PointCarteTrajet.depart,
                     ),
                     champ(
                       "Ville d'arrivée",
                       Icons.location_on_outlined,
                       arriveeController,
+                      pointCarte: PointCarteTrajet.destination,
                     ),
                   ],
 
