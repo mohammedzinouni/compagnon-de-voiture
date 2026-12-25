@@ -3,7 +3,9 @@ import 'langue_service.dart';
 import 'bonjour_utilisateur.dart';
 
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
+import 'carte_trajet_page.dart';
 import 'main.dart';
 import 'navigation.dart';
 import 'resultats_page.dart';
@@ -24,6 +26,10 @@ class _AccueilPageState extends State<AccueilPage> {
   bool moto = false;
   final departMoto = TextEditingController();
   final destinationMoto = TextEditingController();
+  LatLng? departVoitureCarte;
+  LatLng? destinationVoitureCarte;
+  LatLng? departMotoCarte;
+  LatLng? destinationMotoCarte;
 
   String tr(String fr, String en, String ar) =>
       LangueService.traduire(context, fr: fr, en: en, ar: ar);
@@ -57,6 +63,66 @@ class _AccueilPageState extends State<AccueilPage> {
       setState(() => date = resultat);
     }
   }
+
+  Future<void> selectionnerSurCarte({
+    required bool pourMoto,
+    required PointCarteTrajet point,
+  }) async {
+    final selection = await Navigator.of(context).push<SelectionCarteTrajet>(
+      MaterialPageRoute(
+        builder: (_) => CarteTrajetPage(
+          departInitial: pourMoto ? departMotoCarte : departVoitureCarte,
+          destinationInitiale: pourMoto
+              ? destinationMotoCarte
+              : destinationVoitureCarte,
+          pointSelectionneInitial: point,
+          villeDepartInitiale: (pourMoto ? departMotoCarte : departVoitureCarte) == null
+              ? null : (pourMoto ? departMoto : depart).text,
+          villeDestinationInitiale: (pourMoto ? destinationMotoCarte : destinationVoitureCarte) == null
+              ? null : (pourMoto ? destinationMoto : arrivee).text,
+          pourMoto: pourMoto,
+        ),
+      ),
+    );
+    if (!mounted || selection == null) return;
+    setState(() {
+      if (selection.departModifie) {
+        (pourMoto ? departMoto : depart).text = selection.villeDepart ?? '';
+      }
+      if (selection.destinationModifie) {
+        (pourMoto ? destinationMoto : arrivee).text = selection.villeDestination ?? '';
+      }
+      if (pourMoto) {
+        departMotoCarte = selection.depart;
+        destinationMotoCarte = selection.destination;
+      } else {
+        departVoitureCarte = selection.depart;
+        destinationVoitureCarte = selection.destination;
+      }
+    });
+  }
+
+  void effacerPointCarte({required bool pourMoto, required bool departPoint}) {
+    setState(() {
+      if (pourMoto) {
+        if (departPoint) {
+          departMotoCarte = null;
+        } else {
+          destinationMotoCarte = null;
+        }
+      } else if (departPoint) {
+        departVoitureCarte = null;
+      } else {
+        destinationVoitureCarte = null;
+      }
+    });
+  }
+
+  String textePointCarte(LatLng? point) => point == null
+      ? tr('Choisir sur la carte', 'Choose on map', 'اختر على الخريطة')
+      : '${tr('Carte', 'Map', 'الخريطة')} : '
+            '${point.latitude.toStringAsFixed(5)}, '
+            '${point.longitude.toStringAsFixed(5)}';
 
   void rechercher() {
     if (moto) {
@@ -115,8 +181,17 @@ class _AccueilPageState extends State<AccueilPage> {
   Widget champVille(
     String titre,
     TextEditingController controller,
-    IconData icone,
-  ) {
+    IconData icone, {
+    required bool pourMoto,
+    required bool departPoint,
+  }) {
+    final point = pourMoto
+        ? departPoint
+              ? departMotoCarte
+              : destinationMotoCarte
+        : departPoint
+        ? departVoitureCarte
+        : destinationVoitureCarte;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -131,11 +206,38 @@ class _AccueilPageState extends State<AccueilPage> {
           Expanded(
             child: TextField(
               controller: controller,
+              onChanged: (_) {
+                if (point != null) {
+                  effacerPointCarte(
+                    pourMoto: pourMoto,
+                    departPoint: departPoint,
+                  );
+                }
+              },
               style: const TextStyle(color: texteBlanc),
               decoration: InputDecoration(
                 label: TexteTraduit(titre),
                 labelStyle: const TextStyle(color: texteGris),
                 border: InputBorder.none,
+                helperText: point == null ? null : textePointCarte(point),
+                helperStyle: const TextStyle(color: jaunePrincipal),
+                suffixIcon: IconButton(
+                  tooltip: tr(
+                    'Choisir sur la carte',
+                    'Choose on map',
+                    'اختر على الخريطة',
+                  ),
+                  onPressed: () => selectionnerSurCarte(
+                    pourMoto: pourMoto,
+                    point: departPoint
+                        ? PointCarteTrajet.depart
+                        : PointCarteTrajet.destination,
+                  ),
+                  icon: Icon(
+                    Icons.map_outlined,
+                    color: point == null ? texteGris : jaunePrincipal,
+                  ),
+                ),
               ),
             ),
           ),
@@ -257,6 +359,8 @@ class _AccueilPageState extends State<AccueilPage> {
                         ),
                         departMoto,
                         Icons.radio_button_checked,
+                        pourMoto: true,
+                        departPoint: true,
                       ),
                       champVille(
                         tr(
@@ -266,15 +370,26 @@ class _AccueilPageState extends State<AccueilPage> {
                         ),
                         destinationMoto,
                         Icons.location_on_outlined,
+                        pourMoto: true,
+                        departPoint: false,
                       ),
                     ] else ...[
-                      champVille('Départ', depart, Icons.radio_button_checked),
+                      champVille(
+                        'Départ',
+                        depart,
+                        Icons.radio_button_checked,
+                        pourMoto: false,
+                        departPoint: true,
+                      ),
                       IconButton(
                         onPressed: () {
                           final temp = depart.text;
+                          final tempCarte = departVoitureCarte;
                           setState(() {
                             depart.text = arrivee.text;
                             arrivee.text = temp;
+                            departVoitureCarte = destinationVoitureCarte;
+                            destinationVoitureCarte = tempCarte;
                           });
                         },
                         icon: const Icon(
@@ -286,6 +401,8 @@ class _AccueilPageState extends State<AccueilPage> {
                         'Arrivée',
                         arrivee,
                         Icons.location_on_outlined,
+                        pourMoto: false,
+                        departPoint: false,
                       ),
                     ],
                     const SizedBox(height: 8),
