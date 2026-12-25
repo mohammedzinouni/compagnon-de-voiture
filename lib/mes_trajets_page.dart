@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import 'carte_trajet_page.dart';
+import 'service_cartographie.dart';
 import 'main.dart';
 import 'avis_page.dart';
 import 'navigation.dart';
@@ -1856,6 +1857,9 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
           departInitial: departCarte,
           destinationInitiale: destinationCarte,
           pointSelectionneInitial: point,
+          villeDepartInitiale: departCarte == null ? null : departController.text,
+          villeDestinationInitiale: destinationCarte == null ? null : arriveeController.text,
+          pourMoto: estMoto,
         ),
       ),
     );
@@ -1863,7 +1867,25 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
     setState(() {
       departCarte = selection.depart;
       destinationCarte = selection.destination;
+      // Les noms provenant de Stadia ne peuvent être persistés qu'avec
+      // un abonnement qui autorise le stockage des résultats.
+      if (ServiceCartographie.stockageVillesAutorise) {
+        if (selection.departModifie) {
+          departController.text = selection.villeDepart ?? '';
+        }
+        if (selection.destinationModifie) {
+          arriveeController.text = selection.villeDestination ?? '';
+        }
+      }
     });
+    if (!ServiceCartographie.stockageVillesAutorise &&
+        (selection.departModifie || selection.destinationModifie)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(
+          'Ville affichée sur la carte. Saisissez manuellement les noms pour enregistrer le trajet.',
+        )),
+      );
+    }
   }
 
   void effacerPointCarte(PointCarteTrajet point) {

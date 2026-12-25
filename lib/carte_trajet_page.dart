@@ -6,6 +6,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import 'service_cartographie.dart';
+
 enum PointCarteTrajet { depart, destination }
 
 typedef FournisseurPosition = Future<LatLng> Function();
@@ -14,7 +16,19 @@ class SelectionCarteTrajet {
   final LatLng? depart;
   final LatLng? destination;
 
-  const SelectionCarteTrajet({this.depart, this.destination});
+  final String? villeDepart;
+  final String? villeDestination;
+  final bool departModifie;
+  final bool destinationModifie;
+
+  const SelectionCarteTrajet({
+    this.depart,
+    this.destination,
+    this.villeDepart,
+    this.villeDestination,
+    this.departModifie = false,
+    this.destinationModifie = false,
+  });
 }
 
 class CarteTrajetPage extends StatefulWidget {
@@ -22,6 +36,9 @@ class CarteTrajetPage extends StatefulWidget {
   final LatLng? destinationInitiale;
   final PointCarteTrajet pointSelectionneInitial;
   final FournisseurPosition? fournirPosition;
+  final String? villeDepartInitiale;
+  final String? villeDestinationInitiale;
+  final bool pourMoto;
 
   const CarteTrajetPage({
     super.key,
@@ -29,6 +46,9 @@ class CarteTrajetPage extends StatefulWidget {
     this.destinationInitiale,
     this.pointSelectionneInitial = PointCarteTrajet.depart,
     this.fournirPosition,
+    this.villeDepartInitiale,
+    this.villeDestinationInitiale,
+    this.pourMoto = false,
   });
 
   @override
@@ -36,6 +56,9 @@ class CarteTrajetPage extends StatefulWidget {
 }
 
 class _CarteTrajetPageState extends State<CarteTrajetPage> {
+  static const _cleStadia = ServiceCartographie.cle;
+  static const _utiliserStadia = _cleStadia != '';
+
   static const _fond = Color(0xFF0D0D0F);
   static const _jaune = Color(0xFFFFC107);
   static const _positionParDefaut = LatLng(34.68, -1.91);
@@ -45,6 +68,20 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
   late LatLng? _destination;
   late PointCarteTrajet _pointSelectionne;
   bool _chargementPosition = false;
+  final _service = ServiceCartographie();
+  String? _villeDepart;
+  String? _villeDestination;
+  bool _departModifie = false;
+  bool _destinationModifie = false;
+  bool _chargementVilleDepart = false;
+  bool _chargementVilleDestination = false;
+  bool _chargementItineraire = false;
+  String? _erreurItineraire;
+  ItineraireCarte? _itineraire;
+  Timer? _temporisation;
+  int _versionDepart = 0;
+  int _versionDestination = 0;
+  int _versionRoute = 0;
 
   @override
   void initState() {
@@ -52,6 +89,15 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
     _depart = widget.departInitial;
     _destination = widget.destinationInitiale;
     _pointSelectionne = widget.pointSelectionneInitial;
+    _villeDepart = widget.villeDepartInitiale;
+    _villeDestination = widget.villeDestinationInitiale;
+    if (ServiceCartographie.disponible &&
+        _depart != null &&
+        _destination != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _programmerItineraire();
+      });
+    }
   }
 
   LatLng get _centreInitial {
@@ -95,14 +141,115 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
     return LatLng(position.latitude, position.longitude);
   }
 
+  @override
+  void dispose() {
+    _temporisation?.cancel();
+    _service.dispose();
+    _mapController.dispose();
+    super.dispose();
+  }
+
   void _definirPoint(LatLng position) {
+    final estDepart = _pointSelectionne == PointCarteTrajet.depart;
+    final version = estDepart ? ++_versionDepart : ++_versionDestination;
     setState(() {
-      if (_pointSelectionne == PointCarteTrajet.depart) {
+      if (estDepart) {
         _depart = position;
+        _departModifie = true;
+        _villeDepart = null;
+        _chargementVilleDepart = ServiceCartographie.disponible;
       } else {
         _destination = position;
+        _destinationModifie = true;
+        _villeDestination = null;
+        _chargementVilleDestination = ServiceCartographie.disponible;
       }
     });
+    if (ServiceCartographie.disponible) {
+      unawaited(_chargerVille(position, estDepart, version));
+    }
+    _programmerItineraire();
+  }
+
+  Future<void> _chargerVille(
+    LatLng position,
+    bool estDepart,
+    int version,
+  ) async {
+    String? ville;
+    try {
+      ville = await _service.ville(position);
+    } catch (_) {
+      // La sélection reste utilisable si le géocodage est indisponible.
+    }
+    if (!mounted ||
+        version != (estDepart ? _versionDepart : _versionDestination)) {
+      return;
+    }
+    setState(() {
+      if (estDepart) {
+        _villeDepart = ville;
+        _chargementVilleDepart = false;
+      } else {
+        _villeDestination = ville;
+        _chargementVilleDestination = false;
+      }
+    });
+  }
+
+  void _programmerItineraire() {
+    _temporisation?.cancel();
+    final version = ++_versionRoute;
+    final depart = _depart;
+    final destination = _destination;
+    final possible =
+        ServiceCartographie.disponible &&
+        depart != null &&
+        destination != null &&
+        depart != destination;
+    setState(() {
+      _itineraire = null;
+      _erreurItineraire = null;
+      _chargementItineraire = possible;
+    });
+    if (!possible) return;
+    _temporisation = Timer(const Duration(milliseconds: 450), () {
+      unawaited(_chargerItineraire(depart, destination, version));
+    });
+  }
+
+  Future<void> _chargerItineraire(
+    LatLng depart,
+    LatLng destination,
+    int version,
+  ) async {
+    try {
+      final route = await _service.itineraire(
+        depart,
+        destination,
+        moto: widget.pourMoto,
+      );
+      if (!mounted || version != _versionRoute) return;
+      setState(() {
+        _itineraire = route;
+        _chargementItineraire = false;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || version != _versionRoute) return;
+        _mapController.fitCamera(
+          CameraFit.coordinates(
+            coordinates: route.points,
+            padding: const EdgeInsets.all(38),
+          ),
+        );
+      });
+    } catch (_) {
+      if (!mounted || version != _versionRoute) return;
+      setState(() {
+        _chargementItineraire = false;
+        _erreurItineraire = 'Itinéraire routier indisponible. Réessayez.';
+      });
+    }
   }
 
   Future<void> _utiliserMaPosition() async {
@@ -152,6 +299,21 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
         '${point.longitude.toStringAsFixed(5)}';
   }
 
+  String _libellePoint(LatLng? point, String? ville, bool chargement) {
+    if (point == null) return _formater(point);
+    if (chargement) return 'Recherche de la ville…';
+    return ville ?? _formater(point);
+  }
+
+  String _resumeItineraire(ItineraireCarte route) {
+    final minutes = (route.dureeSecondes / 60).round();
+    final heures = minutes ~/ 60;
+    final duree = heures > 0
+        ? '$heures h ${minutes % 60} min'
+        : '$minutes min';
+    return '${route.distanceKm.toStringAsFixed(1)} km · $duree (estimé)';
+  }
+
   List<Marker> _marqueurs() {
     final marqueurs = <Marker>[];
     if (_depart case final depart?) {
@@ -196,7 +358,11 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
 
   @override
   Widget build(BuildContext context) {
-    final peutConfirmer = _depart != null || _destination != null;
+    final peutConfirmer =
+        (_depart != null || _destination != null) &&
+        !_chargementVilleDepart &&
+        !_chargementVilleDestination &&
+        !_chargementItineraire;
 
     return Scaffold(
       backgroundColor: _fond,
@@ -250,14 +416,40 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
                 ),
                 children: [
                   TileLayer(
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.example.compagnon_voiture',
+                    urlTemplate: _utiliserStadia
+                        ? 'https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}.png'
+                        : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    maxNativeZoom: _utiliserStadia ? 20 : 19,
+                    tileProvider: NetworkTileProvider(
+                      headers: {
+                        'User-Agent': 'FiftyFifty-Carte-Trajets/1.0 (com.example.compagnon_voiture)',
+                        if (_utiliserStadia)
+                          'Authorization': 'Stadia-Auth $_cleStadia',
+                      },
+                      attemptDecodeOfHttpErrorResponses: false,
+                    ),
                   ),
+                  if (_itineraire case final route?)
+                    PolylineLayer(
+                      polylines: [
+                        Polyline(
+                          points: route.points,
+                          color: const Color(0xFF1565C0),
+                          strokeWidth: 6,
+                          borderColor: Colors.white,
+                          borderStrokeWidth: 2,
+                        ),
+                      ],
+                    ),
                   MarkerLayer(markers: _marqueurs()),
-                  const SimpleAttributionWidget(
-                    source: Text('OpenStreetMap contributors'),
-                    backgroundColor: Colors.white70,
+                  SimpleAttributionWidget(
+                    source: Text(
+                      _utiliserStadia
+                          ? '© Stadia Maps · © OpenMapTiles · © OpenStreetMap'
+                          : '© OpenStreetMap contributors',
+                      style: const TextStyle(color: Colors.black, fontSize: 10),
+                    ),
+                    backgroundColor: Colors.white,
                   ),
                 ],
               ),
@@ -273,14 +465,41 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Départ : ${_formater(_depart)}',
+                    'Départ : ${_libellePoint(_depart, _villeDepart, _chargementVilleDepart)}',
                     style: const TextStyle(color: Colors.white),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Destination : ${_formater(_destination)}',
+                    'Destination : ${_libellePoint(_destination, _villeDestination, _chargementVilleDestination)}',
                     style: const TextStyle(color: Colors.white),
                   ),
+                  if (_chargementItineraire) ...[
+                    const SizedBox(height: 8),
+                    const LinearProgressIndicator(),
+                    const Text(
+                      'Calcul de l’itinéraire…',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                  ] else if (_itineraire case final route?) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _resumeItineraire(route),
+                      style: const TextStyle(
+                        color: _jaune,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ] else if (_erreurItineraire case final erreur?) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      erreur,
+                      style: const TextStyle(color: Colors.orangeAccent),
+                    ),
+                    TextButton(
+                      onPressed: _programmerItineraire,
+                      child: const Text('Réessayer'),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -313,6 +532,10 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
                                   SelectionCarteTrajet(
                                     depart: _depart,
                                     destination: _destination,
+                                    villeDepart: _villeDepart,
+                                    villeDestination: _villeDestination,
+                                    departModifie: _departModifie,
+                                    destinationModifie: _destinationModifie,
                                   ),
                                 )
                               : null,

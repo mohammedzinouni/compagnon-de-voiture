@@ -76,11 +76,22 @@ class _AccueilPageState extends State<AccueilPage> {
               ? destinationMotoCarte
               : destinationVoitureCarte,
           pointSelectionneInitial: point,
+          villeDepartInitiale: (pourMoto ? departMotoCarte : departVoitureCarte) == null
+              ? null : (pourMoto ? departMoto : depart).text,
+          villeDestinationInitiale: (pourMoto ? destinationMotoCarte : destinationVoitureCarte) == null
+              ? null : (pourMoto ? destinationMoto : arrivee).text,
+          pourMoto: pourMoto,
         ),
       ),
     );
     if (!mounted || selection == null) return;
     setState(() {
+      if (selection.departModifie) {
+        (pourMoto ? departMoto : depart).text = selection.villeDepart ?? '';
+      }
+      if (selection.destinationModifie) {
+        (pourMoto ? destinationMoto : arrivee).text = selection.villeDestination ?? '';
+      }
       if (pourMoto) {
         departMotoCarte = selection.depart;
         destinationMotoCarte = selection.destination;
