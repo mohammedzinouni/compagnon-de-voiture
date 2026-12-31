@@ -81,3 +81,24 @@ flutter build apk --debug --dart-define=FIFTYFIFTY_API_URL=https://api.exemple.c
 ```
 
 L’APK de test se trouve dans `build/app/outputs/flutter-apk/app-debug.apk`.
+## 🎬 Vidéos de démonstration
+
+### 1. Création de compte et passage en mode conducteur
+
+Démonstration de la création d'un compte passager et du passage au mode conducteur.
+
+### 2. Recherche et consultation des trajets
+
+Démonstration de la recherche des trajets disponibles et de la consultation de leurs détails.
+
+### 📥 Accéder aux vidéos
+
+Les deux vidéos sont disponibles dans la section Releases du dépôt.
+
+[Voir les vidéos de démonstration](https://github.com/mohammedzinouni/compagnon-de-voiture/releases/tag/v1.0-demo)
+
+
+
+
+
+
