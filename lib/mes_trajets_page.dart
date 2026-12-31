@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 import 'langue_service.dart';
 
@@ -10,12 +12,13 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import 'carte_trajet_page.dart';
-import 'service_cartographie.dart';
+import 'etapes_trajet.dart';
+import 'point_itineraire.dart';
 import 'main.dart';
 import 'avis_page.dart';
 import 'navigation.dart';
 
-const adresseApiTrajets = 'http://127.0.0.1:8081';
+const adresseApiTrajets = fiftyFiftyApiUrl;
 
 // =====================================
 // COMMUNICATION AVEC LE BACKEND
@@ -889,6 +892,7 @@ class _MesTrajetsPageState extends State<MesTrajetsPage> {
 
   Widget carteTrajet(Map<String, dynamic> t) {
     final reservation = estReservation(t);
+    final itineraire = PointItineraire.lire(t['itineraire']);
 
     final prix = reservation ? t['prixTotal'] as num : t['prix'] as num;
 
@@ -954,6 +958,17 @@ class _MesTrajetsPageState extends State<MesTrajetsPage> {
               informationTrajet(Icons.person_outline, places),
             ],
           ),
+
+          if (itineraire.isNotEmpty)
+            TextButton.icon(
+              onPressed: () => ouvrirCarteItineraire(
+                context,
+                itineraire,
+                moto: t['typeVehicule'] == 'moto',
+              ),
+              icon: const Icon(Icons.map_outlined),
+              label: const Text('Voir sur la carte'),
+            ),
 
           // =====================================
           // RESERVATION PASSAGER
@@ -1685,6 +1700,7 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
   late final TextEditingController prixController;
   LatLng? departCarte;
   LatLng? destinationCarte;
+  List<PointItineraire> etapes = [];
 
   late DateTime dateChoisie;
   late TimeOfDay heureChoisie;
@@ -1770,6 +1786,13 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
   @override
   void initState() {
     super.initState();
+
+    final itineraire = PointItineraire.lire(widget.trajet['itineraire']);
+    if (itineraire.isNotEmpty) {
+      departCarte = itineraire.first.position;
+      destinationCarte = itineraire.last.position;
+      etapes = itineraire.sublist(1, itineraire.length - 1);
+    }
 
     departController = TextEditingController(text: widget.trajet['depart']);
 
@@ -1857,45 +1880,46 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
           departInitial: departCarte,
           destinationInitiale: destinationCarte,
           pointSelectionneInitial: point,
-          villeDepartInitiale: departCarte == null ? null : departController.text,
-          villeDestinationInitiale: destinationCarte == null ? null : arriveeController.text,
+          villeDepartInitiale: departCarte == null
+              ? null
+              : departController.text,
+          villeDestinationInitiale: destinationCarte == null
+              ? null
+              : arriveeController.text,
           pourMoto: estMoto,
+          quartiers: estMoto,
+          etapes: etapes,
         ),
       ),
     );
     if (!mounted || selection == null) return;
     setState(() {
+      if (selection.departModifie) {
+        final nom = selection.villeDepartEnregistrable;
+        departController.text =
+            nom ?? (departCarte == null ? departController.text : '');
+      }
+      if (selection.destinationModifie) {
+        final nom = selection.villeDestinationEnregistrable;
+        arriveeController.text =
+            nom ?? (destinationCarte == null ? arriveeController.text : '');
+      }
       departCarte = selection.depart;
       destinationCarte = selection.destination;
-      // Les noms provenant de Stadia ne peuvent être persistés qu'avec
-      // un abonnement qui autorise le stockage des résultats.
-      if (ServiceCartographie.stockageVillesAutorise) {
-        if (selection.departModifie) {
-          departController.text = selection.villeDepart ?? '';
-        }
-        if (selection.destinationModifie) {
-          arriveeController.text = selection.villeDestination ?? '';
-        }
-      }
     });
-    if (!ServiceCartographie.stockageVillesAutorise &&
-        (selection.departModifie || selection.destinationModifie)) {
+    if ((selection.departModifie && departController.text.trim().isEmpty) ||
+        (selection.destinationModifie &&
+            arriveeController.text.trim().isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(
-          'Ville affichée sur la carte. Saisissez manuellement les noms pour enregistrer le trajet.',
-        )),
+        SnackBar(
+          content: Text(
+            estMoto
+                ? 'Indiquez le quartier si le nom ne peut pas être enregistré automatiquement.'
+                : 'Indiquez le nom du lieu si le nom ne peut pas être enregistré automatiquement.',
+          ),
+        ),
       );
     }
-  }
-
-  void effacerPointCarte(PointCarteTrajet point) {
-    setState(() {
-      if (point == PointCarteTrajet.depart) {
-        departCarte = null;
-      } else {
-        destinationCarte = null;
-      }
-    });
   }
 
   String textePointCarte(LatLng? point) => point == null
@@ -1914,6 +1938,21 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
     final depart = departController.text.trim();
     final destination = arriveeController.text.trim();
 
+    final itineraire = preparerItineraire(
+      depart,
+      departCarte,
+      etapes,
+      destination,
+      destinationCarte,
+    );
+    if ((departCarte != null ||
+            destinationCarte != null ||
+            etapes.isNotEmpty) &&
+        itineraire.isEmpty) {
+      afficherMessage('Choisissez le départ et la destination sur la carte');
+      return;
+    }
+
     final prix = double.tryParse(
       prixController.text.trim().replaceAll(',', '.'),
     );
@@ -1922,7 +1961,7 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
         destination.isEmpty ||
         depart.length > 150 ||
         destination.length > 150 ||
-        depart.toLowerCase() == destination.toLowerCase()) {
+        (!estMoto && depart.toLowerCase() == destination.toLowerCase())) {
       afficherMessage('Départ ou destination invalide');
       return;
     }
@@ -2011,6 +2050,7 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
           'dateDepart': dateDepart.toUtc().toIso8601String(),
           'prix': prix,
           'placesTotales': places,
+          if (itineraire.isNotEmpty) 'itineraire': itineraire,
         },
       );
 
@@ -2064,11 +2104,6 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
         controller: controller,
         keyboardType: clavier,
         enabled: !modificationEnCours,
-        onChanged: (_) {
-          if (coordonnees != null && pointCarte != null) {
-            effacerPointCarte(pointCarte);
-          }
-        },
         style: const TextStyle(color: texteBlanc),
 
         decoration: InputDecoration(
@@ -2232,8 +2267,8 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
                     champ(
                       estMoto
                           ? tr(
-                              'Adresse de départ',
-                              'Pickup address',
+                              'Quartier de départ',
+                              'Pickup neighbourhood',
                               'عنوان الانطلاق',
                             )
                           : 'Ville de départ',
@@ -2245,14 +2280,22 @@ class _ModifierTrajetPageState extends State<ModifierTrajetPage> {
                     champ(
                       estMoto
                           ? tr(
-                              'Adresse de destination',
-                              'Destination address',
+                              'Quartier de destination',
+                              'Destination neighbourhood',
                               'عنوان الوجهة',
                             )
                           : "Ville d'arrivée",
                       Icons.location_on_outlined,
                       arriveeController,
                       pointCarte: PointCarteTrajet.destination,
+                    ),
+
+                    EtapesTrajet(
+                      etapes: etapes,
+                      moto: estMoto,
+                      actif: !modificationEnCours,
+                      onChange: (nouvelOrdre) =>
+                          setState(() => etapes = nouvelOrdre),
                     ),
 
                     Row(

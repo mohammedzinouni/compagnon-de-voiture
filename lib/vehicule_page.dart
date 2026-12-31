@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 
 import 'dart:convert';
@@ -9,7 +11,7 @@ import 'package:http/http.dart' as http;
 import 'main.dart';
 import 'photo_vehicule.dart';
 
-const adresseApiVehicule = 'http://127.0.0.1:8081/profil/vehicule';
+const adresseApiVehicule = '${fiftyFiftyApiUrl}/profil/vehicule';
 
 class VehiculePage extends StatefulWidget {
   const VehiculePage({super.key});

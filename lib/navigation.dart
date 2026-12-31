@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 
 import 'dart:async';
@@ -18,7 +20,7 @@ import 'profil_page.dart';
 // ADRESSE DU BACK-END
 // =====================================
 
-const adresseApiNavigation = 'http://127.0.0.1:8081';
+const adresseApiNavigation = fiftyFiftyApiUrl;
 
 // =====================================
 // AFFICHER UNE PAGE

@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 
 import 'dart:convert';
@@ -10,7 +12,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'main.dart';
 
-const adressePhotoVehicule = 'http://127.0.0.1:8081/profil/vehicule/photo';
+const adressePhotoVehicule = '${fiftyFiftyApiUrl}/profil/vehicule/photo';
 
 const tailleMaxPhotoVehicule = 2000000;
 

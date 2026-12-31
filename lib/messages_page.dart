@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 
 import 'dart:async';
@@ -14,7 +16,7 @@ import 'navigation.dart';
 // ADRESSE DU BACKEND DART
 // =====================================
 
-const apiMessagerie = 'http://127.0.0.1:8081';
+const apiMessagerie = fiftyFiftyApiUrl;
 
 // =====================================
 // COMMUNICATION AVEC LE SERVEUR

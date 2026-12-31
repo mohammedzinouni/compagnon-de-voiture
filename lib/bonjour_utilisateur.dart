@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 
 import 'dart:convert';
@@ -71,7 +73,7 @@ class _NomUtilisateurState extends State<_NomUtilisateur> {
 
       final response = await http
           .get(
-            Uri.parse('http://127.0.0.1:8081/profil'),
+            Uri.parse('${fiftyFiftyApiUrl}/profil'),
 
             headers: {
               'Authorization': 'Bearer $token',

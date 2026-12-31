@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 import 'langue_service.dart';
 
@@ -10,7 +12,8 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import 'carte_trajet_page.dart';
-import 'service_cartographie.dart';
+import 'etapes_trajet.dart';
+import 'point_itineraire.dart';
 import 'main.dart';
 import 'navigation.dart';
 
@@ -33,6 +36,7 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
   final prixController = TextEditingController();
   LatLng? departCarte;
   LatLng? destinationCarte;
+  List<PointItineraire> etapes = [];
 
   DateTime dateChoisie = DateTime.now();
 
@@ -77,7 +81,7 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
       }
       final response = await http
           .get(
-            Uri.parse('http://127.0.0.1:8081/profil/vehicule'),
+            Uri.parse('${fiftyFiftyApiUrl}/profil/vehicule'),
             headers: {
               'Authorization': 'Bearer $token',
               'Accept': 'application/json',
@@ -203,45 +207,46 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
           departInitial: departCarte,
           destinationInitiale: destinationCarte,
           pointSelectionneInitial: point,
-          villeDepartInitiale: departCarte == null ? null : departController.text,
-          villeDestinationInitiale: destinationCarte == null ? null : arriveeController.text,
+          villeDepartInitiale: departCarte == null
+              ? null
+              : departController.text,
+          villeDestinationInitiale: destinationCarte == null
+              ? null
+              : arriveeController.text,
           pourMoto: estMoto,
+          quartiers: estMoto,
+          etapes: etapes,
         ),
       ),
     );
     if (!mounted || selection == null) return;
     setState(() {
+      if (selection.departModifie) {
+        final nom = selection.villeDepartEnregistrable;
+        departController.text =
+            nom ?? (departCarte == null ? departController.text : '');
+      }
+      if (selection.destinationModifie) {
+        final nom = selection.villeDestinationEnregistrable;
+        arriveeController.text =
+            nom ?? (destinationCarte == null ? arriveeController.text : '');
+      }
       departCarte = selection.depart;
       destinationCarte = selection.destination;
-      // Les noms provenant de Stadia ne peuvent être persistés qu'avec
-      // un abonnement qui autorise le stockage des résultats.
-      if (ServiceCartographie.stockageVillesAutorise) {
-        if (selection.departModifie) {
-          departController.text = selection.villeDepart ?? '';
-        }
-        if (selection.destinationModifie) {
-          arriveeController.text = selection.villeDestination ?? '';
-        }
-      }
     });
-    if (!ServiceCartographie.stockageVillesAutorise &&
-        (selection.departModifie || selection.destinationModifie)) {
+    if ((selection.departModifie && departController.text.trim().isEmpty) ||
+        (selection.destinationModifie &&
+            arriveeController.text.trim().isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(
-          'Ville affichée sur la carte. Saisissez manuellement les noms pour enregistrer le trajet.',
-        )),
+        SnackBar(
+          content: Text(
+            estMoto
+                ? 'Indiquez le quartier si le nom ne peut pas être enregistré automatiquement.'
+                : 'Indiquez le nom du lieu si le nom ne peut pas être enregistré automatiquement.',
+          ),
+        ),
       );
     }
-  }
-
-  void effacerPointCarte(PointCarteTrajet point) {
-    setState(() {
-      if (point == PointCarteTrajet.depart) {
-        departCarte = null;
-      } else {
-        destinationCarte = null;
-      }
-    });
   }
 
   String textePointCarte(LatLng? point) => point == null
@@ -271,6 +276,18 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
 
     final prixTexte = prixController.text.trim();
 
+    final itineraire = preparerItineraire(
+      depart,
+      departCarte,
+      etapes,
+      arrivee,
+      destinationCarte,
+    );
+    if (itineraire.isEmpty) {
+      afficherMessage('Choisissez le départ et la destination sur la carte');
+      return;
+    }
+
     // 2. VERIFIER LES CHAMPS
 
     if (depart.isEmpty || arrivee.isEmpty || prixTexte.isEmpty) {
@@ -287,7 +304,7 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
 
     // 3. VERIFIER DEPART ET ARRIVEE
 
-    if (depart.toLowerCase() == arrivee.toLowerCase()) {
+    if (!estMoto && depart.toLowerCase() == arrivee.toLowerCase()) {
       afficherMessage('Le départ et la destination doivent être différents');
 
       return;
@@ -375,13 +392,14 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
         'prix': prix,
 
         'placesTotales': places,
+        'itineraire': itineraire,
       };
 
       // 11. ENVOYER LA REQUETE AU SERVEUR DART
 
       final response = await http
           .post(
-            Uri.parse('http://127.0.0.1:8081/trajets'),
+            Uri.parse('${fiftyFiftyApiUrl}/trajets'),
 
             headers: {
               'Authorization': 'Bearer $token',
@@ -447,6 +465,9 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
       prixController.clear();
 
       setState(() {
+        departCarte = null;
+        destinationCarte = null;
+        etapes = [];
         places = maximumPlaces < 3 ? maximumPlaces : 3;
 
         dateChoisie = DateTime.now();
@@ -500,11 +521,6 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
         keyboardType: clavier,
 
         style: const TextStyle(color: texteBlanc, fontSize: 16),
-        onChanged: (_) {
-          if (coordonnees != null && pointCarte != null) {
-            effacerPointCarte(pointCarte);
-          }
-        },
 
         decoration: InputDecoration(
           label: TexteTraduit(titre),
@@ -658,8 +674,8 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
                     const SizedBox(height: 13),
                     champ(
                       tr(
-                        'Adresse de départ',
-                        'Pickup address',
+                        'Quartier de départ',
+                        'Pickup neighbourhood',
                         'عنوان الانطلاق',
                       ),
                       Icons.radio_button_checked,
@@ -668,8 +684,8 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
                     ),
                     champ(
                       tr(
-                        'Adresse de destination',
-                        'Destination address',
+                        'Quartier de destination',
+                        'Destination neighbourhood',
                         'عنوان الوجهة',
                       ),
                       Icons.location_on_outlined,
@@ -690,6 +706,14 @@ class _PublierTrajetPageState extends State<PublierTrajetPage> {
                       pointCarte: PointCarteTrajet.destination,
                     ),
                   ],
+
+                  EtapesTrajet(
+                    etapes: etapes,
+                    moto: estMoto,
+                    actif: !publicationEnCours,
+                    onChange: (nouvelOrdre) =>
+                        setState(() => etapes = nouvelOrdre),
+                  ),
 
                   const SizedBox(height: 10),
 

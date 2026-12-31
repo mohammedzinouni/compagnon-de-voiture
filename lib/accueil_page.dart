@@ -21,7 +21,7 @@ class _AccueilPageState extends State<AccueilPage> {
   final depart = TextEditingController(text: 'Oujda');
   final arrivee = TextEditingController(text: 'Nador');
 
-  DateTime date = DateTime.now();
+  DateTime? date;
   int passagers = 1;
   bool moto = false;
   final departMoto = TextEditingController();
@@ -52,9 +52,12 @@ class _AccueilPageState extends State<AccueilPage> {
     final maintenant = DateTime.now();
     final minimum = DateTime(maintenant.year, maintenant.month, maintenant.day);
 
+    final selection = date;
     final resultat = await showDatePicker(
       context: context,
-      initialDate: date.isBefore(minimum) ? minimum : date,
+      initialDate: selection == null || selection.isBefore(minimum)
+          ? minimum
+          : selection,
       firstDate: minimum,
       lastDate: DateTime(2035),
     );
@@ -76,11 +79,17 @@ class _AccueilPageState extends State<AccueilPage> {
               ? destinationMotoCarte
               : destinationVoitureCarte,
           pointSelectionneInitial: point,
-          villeDepartInitiale: (pourMoto ? departMotoCarte : departVoitureCarte) == null
-              ? null : (pourMoto ? departMoto : depart).text,
-          villeDestinationInitiale: (pourMoto ? destinationMotoCarte : destinationVoitureCarte) == null
-              ? null : (pourMoto ? destinationMoto : arrivee).text,
+          villeDepartInitiale:
+              (pourMoto ? departMotoCarte : departVoitureCarte) == null
+              ? null
+              : (pourMoto ? departMoto : depart).text,
+          villeDestinationInitiale:
+              (pourMoto ? destinationMotoCarte : destinationVoitureCarte) ==
+                  null
+              ? null
+              : (pourMoto ? destinationMoto : arrivee).text,
           pourMoto: pourMoto,
+          quartiers: pourMoto,
         ),
       ),
     );
@@ -90,7 +99,8 @@ class _AccueilPageState extends State<AccueilPage> {
         (pourMoto ? departMoto : depart).text = selection.villeDepart ?? '';
       }
       if (selection.destinationModifie) {
-        (pourMoto ? destinationMoto : arrivee).text = selection.villeDestination ?? '';
+        (pourMoto ? destinationMoto : arrivee).text =
+            selection.villeDestination ?? '';
       }
       if (pourMoto) {
         departMotoCarte = selection.depart;
@@ -131,8 +141,7 @@ class _AccueilPageState extends State<AccueilPage> {
       if (adresse.isEmpty ||
           destination.isEmpty ||
           adresse.length > 150 ||
-          destination.length > 150 ||
-          adresse.toLowerCase() == destination.toLowerCase()) {
+          destination.length > 150) {
         message(
           tr(
             'Veuillez remplir tous les champs',
@@ -409,13 +418,32 @@ class _AccueilPageState extends State<AccueilPage> {
                     Row(
                       children: [
                         Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: choisirDate,
-                            icon: const Icon(Icons.calendar_month),
-                            label: TexteTraduit(
-                              '${date.day}/${date.month}/${date.year}',
-                            ),
-                          ),
+                          child: date != null
+                              ? InputChip(
+                                  label: Text(
+                                    MaterialLocalizations.of(context)
+                                        .formatCompactDate(date!),
+                                  ),
+                                  onPressed: choisirDate,
+                                  onDeleted: () => setState(() => date = null),
+                                  deleteButtonTooltipMessage: tr(
+                                    'Effacer la date',
+                                    'Clear date',
+                                    'مسح التاريخ',
+                                  ),
+                                )
+                              : OutlinedButton.icon(
+                                  onPressed: choisirDate,
+                                  icon: const Icon(Icons.calendar_month),
+                                  label: Text(
+                                    tr(
+                                      'Toutes les dates',
+                                      'All dates',
+                                      'جميع التواريخ',
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(

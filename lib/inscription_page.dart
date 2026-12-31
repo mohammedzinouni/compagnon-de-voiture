@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 
 import 'dart:convert';
@@ -51,7 +53,7 @@ class _InscriptionPageState extends State<InscriptionPage> {
 
     final response = await http
         .post(
-          Uri.parse('http://127.0.0.1:8081/utilisateurs'),
+          Uri.parse('${fiftyFiftyApiUrl}/utilisateurs'),
           headers: {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $token',
