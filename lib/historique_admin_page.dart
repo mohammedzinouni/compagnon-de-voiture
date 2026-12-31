@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 
 import 'dart:async';
@@ -25,7 +27,7 @@ class _HistoriqueAdminPageState extends State<HistoriqueAdminPage> {
   static const texteBlanc = Color(0xFFFFFFFF);
   static const texteGris = Color(0xFFAAA7B0);
 
-  static const adresseApi = 'http://127.0.0.1:8081';
+  static const adresseApi = fiftyFiftyApiUrl;
 
   bool chargement = true;
   String? erreur;

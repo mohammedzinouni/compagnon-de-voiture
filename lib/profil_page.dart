@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 import 'langue_service.dart';
 import 'langue_page.dart';
@@ -16,7 +18,7 @@ import 'photo_profil.dart';
 import 'vehicule_page.dart';
 import 'verification_conducteur_page.dart';
 
-const _adresseProfil = 'http://127.0.0.1:8081';
+const _adresseProfil = fiftyFiftyApiUrl;
 
 class ProfilPage extends StatefulWidget {
   const ProfilPage({super.key});
@@ -350,6 +352,24 @@ class _ProfilPageState extends State<ProfilPage> {
 
     final nouveauRole = estConducteur ? 'passager' : 'conducteur';
 
+    if (nouveauRole == 'conducteur') {
+      final dossierValide = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              const VerificationConducteurPage(proposerActivation: true),
+        ),
+      );
+
+      if (!mounted ||
+          dossierValide != true ||
+          optionsBloquees ||
+          profil?['uid'] != uid ||
+          profil?['role'] != roleActuel) {
+        return;
+      }
+    }
+
     final confirmation = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -649,17 +669,13 @@ class _ProfilPageState extends State<ProfilPage> {
   // ==========================================
 
   Widget carteProfil(Widget enfant) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 18),
-
-      padding: const EdgeInsets.all(16),
-
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Material(
         color: carteNoire,
         borderRadius: BorderRadius.circular(20),
+        child: Padding(padding: const EdgeInsets.all(16), child: enfant),
       ),
-
-      child: enfant,
     );
   }
 

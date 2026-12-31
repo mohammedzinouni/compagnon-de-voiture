@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 
 import 'dart:convert';
@@ -10,7 +12,7 @@ import 'package:http/http.dart' as http;
 import 'main.dart';
 
 class ConnexionGoogle {
-  static const adresseApi = 'http://127.0.0.1:8081';
+  static const adresseApi = fiftyFiftyApiUrl;
 
   static final google = GoogleSignIn.instance;
 

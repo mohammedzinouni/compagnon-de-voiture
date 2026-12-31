@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import 'point_itineraire.dart';
 import 'service_cartographie.dart';
 
 enum PointCarteTrajet { depart, destination }
@@ -18,6 +20,8 @@ class SelectionCarteTrajet {
 
   final String? villeDepart;
   final String? villeDestination;
+  final String? villeDepartEnregistrable;
+  final String? villeDestinationEnregistrable;
   final bool departModifie;
   final bool destinationModifie;
 
@@ -26,6 +30,8 @@ class SelectionCarteTrajet {
     this.destination,
     this.villeDepart,
     this.villeDestination,
+    this.villeDepartEnregistrable,
+    this.villeDestinationEnregistrable,
     this.departModifie = false,
     this.destinationModifie = false,
   });
@@ -39,6 +45,10 @@ class CarteTrajetPage extends StatefulWidget {
   final String? villeDepartInitiale;
   final String? villeDestinationInitiale;
   final bool pourMoto;
+  final bool quartiers;
+  final bool lectureSeule;
+  final bool selectionEtape;
+  final List<PointItineraire> etapes;
 
   const CarteTrajetPage({
     super.key,
@@ -49,6 +59,10 @@ class CarteTrajetPage extends StatefulWidget {
     this.villeDepartInitiale,
     this.villeDestinationInitiale,
     this.pourMoto = false,
+    this.quartiers = false,
+    this.lectureSeule = false,
+    this.selectionEtape = false,
+    this.etapes = const [],
   });
 
   @override
@@ -69,8 +83,8 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
   late PointCarteTrajet _pointSelectionne;
   bool _chargementPosition = false;
   final _service = ServiceCartographie();
-  String? _villeDepart;
-  String? _villeDestination;
+  NomLieuCarte? _villeDepart;
+  NomLieuCarte? _villeDestination;
   bool _departModifie = false;
   bool _destinationModifie = false;
   bool _chargementVilleDepart = false;
@@ -83,22 +97,37 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
   int _versionDestination = 0;
   int _versionRoute = 0;
 
+  bool get _utiliserRoutageDemo =>
+      widget.lectureSeule &&
+      !_utiliserStadia &&
+      ServiceCartographie.routageDemo;
+
+  bool get _routageDisponible => _utiliserStadia || _utiliserRoutageDemo;
+
   @override
   void initState() {
     super.initState();
     _depart = widget.departInitial;
     _destination = widget.destinationInitiale;
     _pointSelectionne = widget.pointSelectionneInitial;
-    _villeDepart = widget.villeDepartInitiale;
-    _villeDestination = widget.villeDestinationInitiale;
-    if (ServiceCartographie.disponible &&
-        _depart != null &&
-        _destination != null) {
+    if (widget.villeDepartInitiale case final nom?) {
+      _villeDepart = (nom: nom, enregistrable: true);
+    }
+    if (widget.villeDestinationInitiale case final nom?) {
+      _villeDestination = (nom: nom, enregistrable: true);
+    }
+    if (_utiliserStadia && _depart != null && _destination != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _programmerItineraire();
       });
     }
   }
+
+  List<LatLng> get _pointsCarte => [
+    ?_depart,
+    ...widget.etapes.map((etape) => etape.position),
+    ?_destination,
+  ];
 
   LatLng get _centreInitial {
     if (_depart != null && _destination != null) {
@@ -151,21 +180,24 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
 
   void _definirPoint(LatLng position) {
     final estDepart = _pointSelectionne == PointCarteTrajet.depart;
+    final chercherVille = ServiceCartographie.peutChercherVille(
+      quartier: widget.quartiers,
+    );
     final version = estDepart ? ++_versionDepart : ++_versionDestination;
     setState(() {
       if (estDepart) {
         _depart = position;
         _departModifie = true;
         _villeDepart = null;
-        _chargementVilleDepart = ServiceCartographie.disponible;
+        _chargementVilleDepart = chercherVille;
       } else {
         _destination = position;
         _destinationModifie = true;
         _villeDestination = null;
-        _chargementVilleDestination = ServiceCartographie.disponible;
+        _chargementVilleDestination = chercherVille;
       }
     });
-    if (ServiceCartographie.disponible) {
+    if (chercherVille) {
       unawaited(_chargerVille(position, estDepart, version));
     }
     _programmerItineraire();
@@ -176,9 +208,9 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
     bool estDepart,
     int version,
   ) async {
-    String? ville;
+    NomLieuCarte? ville;
     try {
-      ville = await _service.ville(position);
+      ville = await _service.ville(position, quartier: widget.quartiers);
     } catch (_) {
       // La sélection reste utilisable si le géocodage est indisponible.
     }
@@ -203,7 +235,7 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
     final depart = _depart;
     final destination = _destination;
     final possible =
-        ServiceCartographie.disponible &&
+        _routageDisponible &&
         depart != null &&
         destination != null &&
         depart != destination;
@@ -228,6 +260,7 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
         depart,
         destination,
         moto: widget.pourMoto,
+        etapes: widget.etapes.map((etape) => etape.position).toList(),
       );
       if (!mounted || version != _versionRoute) return;
       setState(() {
@@ -308,9 +341,7 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
   String _resumeItineraire(ItineraireCarte route) {
     final minutes = (route.dureeSecondes / 60).round();
     final heures = minutes ~/ 60;
-    final duree = heures > 0
-        ? '$heures h ${minutes % 60} min'
-        : '$minutes min';
+    final duree = heures > 0 ? '$heures h ${minutes % 60} min' : '$minutes min';
     return '${route.distanceKm.toStringAsFixed(1)} km · $duree (estimé)';
   }
 
@@ -324,9 +355,12 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
           width: 52,
           height: 54,
           child: IconButton(
-            tooltip: 'Départ',
-            onPressed: () =>
-                setState(() => _pointSelectionne = PointCarteTrajet.depart),
+            tooltip: widget.selectionEtape ? 'Étape' : 'Départ',
+            onPressed: widget.lectureSeule
+                ? null
+                : () => setState(
+                    () => _pointSelectionne = PointCarteTrajet.depart,
+                  ),
             icon: const Icon(Icons.trip_origin, color: Colors.green, size: 38),
           ),
         ),
@@ -341,13 +375,32 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
           height: 54,
           child: IconButton(
             tooltip: 'Destination',
-            onPressed: () => setState(
-              () => _pointSelectionne = PointCarteTrajet.destination,
-            ),
+            onPressed: widget.lectureSeule
+                ? null
+                : () => setState(
+                    () => _pointSelectionne = PointCarteTrajet.destination,
+                  ),
             icon: const Icon(
               Icons.location_on,
               color: Colors.redAccent,
               size: 42,
+            ),
+          ),
+        ),
+      );
+    }
+    for (final (index, etape) in widget.etapes.indexed) {
+      marqueurs.add(
+        Marker(
+          point: etape.position,
+          width: 40,
+          height: 40,
+          child: Tooltip(
+            message: etape.nom,
+            child: CircleAvatar(
+              backgroundColor: const Color(0xFF1565C0),
+              foregroundColor: Colors.white,
+              child: Text('${index + 1}'),
             ),
           ),
         ),
@@ -367,34 +420,37 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
     return Scaffold(
       backgroundColor: _fond,
       appBar: AppBar(
-        title: const Text('Carte du trajet'),
+        title: Text(
+          widget.selectionEtape ? 'Choisir une étape' : 'Carte du trajet',
+        ),
         backgroundColor: _fond,
         foregroundColor: Colors.white,
       ),
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: SegmentedButton<PointCarteTrajet>(
-                segments: const [
-                  ButtonSegment(
-                    value: PointCarteTrajet.depart,
-                    icon: Icon(Icons.trip_origin, color: Colors.green),
-                    label: Text('Départ'),
-                  ),
-                  ButtonSegment(
-                    value: PointCarteTrajet.destination,
-                    icon: Icon(Icons.location_on, color: Colors.redAccent),
-                    label: Text('Destination'),
-                  ),
-                ],
-                selected: {_pointSelectionne},
-                onSelectionChanged: (selection) {
-                  setState(() => _pointSelectionne = selection.first);
-                },
+            if (!widget.lectureSeule && !widget.selectionEtape)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: SegmentedButton<PointCarteTrajet>(
+                  segments: const [
+                    ButtonSegment(
+                      value: PointCarteTrajet.depart,
+                      icon: Icon(Icons.trip_origin, color: Colors.green),
+                      label: Text('Départ'),
+                    ),
+                    ButtonSegment(
+                      value: PointCarteTrajet.destination,
+                      icon: Icon(Icons.location_on, color: Colors.redAccent),
+                      label: Text('Destination'),
+                    ),
+                  ],
+                  selected: {_pointSelectionne},
+                  onSelectionChanged: (selection) {
+                    setState(() => _pointSelectionne = selection.first);
+                  },
+                ),
               ),
-            ),
             Expanded(
               child: FlutterMap(
                 mapController: _mapController,
@@ -406,13 +462,13 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
                           _destination != null &&
                           _depart != _destination
                       ? CameraFit.coordinates(
-                          coordinates: [_depart!, _destination!],
+                          coordinates: _pointsCarte,
                           padding: const EdgeInsets.all(64),
                         )
                       : null,
-                  onTap: (_, position) {
-                    _definirPoint(position);
-                  },
+                  onTap: widget.lectureSeule
+                      ? null
+                      : (_, position) => _definirPoint(position),
                 ),
                 children: [
                   TileLayer(
@@ -422,7 +478,9 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
                     maxNativeZoom: _utiliserStadia ? 20 : 19,
                     tileProvider: NetworkTileProvider(
                       headers: {
-                        'User-Agent': 'FiftyFifty-Carte-Trajets/1.0 (com.example.compagnon_voiture)',
+                        'User-Agent':
+                            'FiftyFifty-Carte-Trajets/1.0 '
+                            '(+https://github.com/mohammedzinouni/compagnon-de-voiture)',
                         if (_utiliserStadia)
                           'Authorization': 'Stadia-Auth $_cleStadia',
                       },
@@ -459,20 +517,39 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Touchez la carte pour placer le point sélectionné.',
-                    style: TextStyle(color: Colors.white.withAlpha(190)),
-                  ),
+                  if (!widget.lectureSeule && !widget.quartiers)
+                    const Text(
+                      'Villes proches proposées avec GeoNames',
+                      style: TextStyle(color: Colors.white70, fontSize: 11),
+                    ),
+                  if (!widget.lectureSeule)
+                    Text(
+                      'Touchez la carte pour placer le point sélectionné.',
+                      style: TextStyle(color: Colors.white.withAlpha(190)),
+                    ),
                   const SizedBox(height: 8),
                   Text(
-                    'Départ : ${_libellePoint(_depart, _villeDepart, _chargementVilleDepart)}',
+                    '${widget.selectionEtape ? 'Étape' : 'Départ'} : ${_libellePoint(_depart, _villeDepart?.nom, _chargementVilleDepart)}',
                     style: const TextStyle(color: Colors.white),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    'Destination : ${_libellePoint(_destination, _villeDestination, _chargementVilleDestination)}',
-                    style: const TextStyle(color: Colors.white),
-                  ),
+                  if (!widget.selectionEtape)
+                    Text(
+                      'Destination : ${_libellePoint(_destination, _villeDestination?.nom, _chargementVilleDestination)}',
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  if (widget.etapes.isNotEmpty)
+                    Text(
+                      'Via ${widget.etapes.map((etape) => etape.nom).join(' → ')}',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  if (widget.lectureSeule && !_routageDisponible)
+                    const Text(
+                      'Le calcul du tracé routier nécessite la configuration Stadia Maps.',
+                      style: TextStyle(color: Colors.white70),
+                    ),
                   if (_chargementItineraire) ...[
                     const SizedBox(height: 8),
                     const LinearProgressIndicator(),
@@ -501,53 +578,93 @@ class _CarteTrajetPageState extends State<CarteTrajetPage> {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _chargementPosition
-                              ? null
-                              : _utiliserMaPosition,
-                          icon: _chargementPosition
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.my_location),
-                          label: const Text('Ma position'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: _jaune,
-                          ),
+                  if (_utiliserRoutageDemo &&
+                      _depart != null &&
+                      _destination != null &&
+                      _depart != _destination &&
+                      !_chargementItineraire &&
+                      _erreurItineraire == null &&
+                      _itineraire == null) ...[
+                    const Text(
+                      'Le calcul envoie les coordonnées du trajet à Valhalla.',
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                    FilledButton(
+                      onPressed: _programmerItineraire,
+                      child: const Text('Calculer le tracé'),
+                    ),
+                  ],
+                  if (_utiliserRoutageDemo)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: () => launchUrl(
+                          Uri.https('www.openstreetmap.org', '/fixthemap'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        child: const Text(
+                          'Valhalla · FOSSGIS · Signaler une erreur de carte',
+                          style: TextStyle(fontSize: 12),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: peutConfirmer
-                              ? () => Navigator.pop(
-                                  context,
-                                  SelectionCarteTrajet(
-                                    depart: _depart,
-                                    destination: _destination,
-                                    villeDepart: _villeDepart,
-                                    villeDestination: _villeDestination,
-                                    departModifie: _departModifie,
-                                    destinationModifie: _destinationModifie,
-                                  ),
-                                )
-                              : null,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: _jaune,
-                            foregroundColor: Colors.black,
+                    ),
+                  if (!widget.lectureSeule)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _chargementPosition
+                                ? null
+                                : _utiliserMaPosition,
+                            icon: _chargementPosition
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.my_location),
+                            label: const Text('Ma position'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: _jaune,
+                            ),
                           ),
-                          child: const Text('Confirmer'),
                         ),
-                      ),
-                    ],
-                  ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: peutConfirmer
+                                ? () => Navigator.pop(
+                                    context,
+                                    SelectionCarteTrajet(
+                                      depart: _depart,
+                                      destination: _destination,
+                                      villeDepart: _villeDepart?.nom,
+                                      villeDestination: _villeDestination?.nom,
+                                      villeDepartEnregistrable:
+                                          _villeDepart?.enregistrable == true
+                                          ? _villeDepart?.nom
+                                          : null,
+                                      villeDestinationEnregistrable:
+                                          _villeDestination?.enregistrable ==
+                                              true
+                                          ? _villeDestination?.nom
+                                          : null,
+                                      departModifie: _departModifie,
+                                      destinationModifie: _destinationModifie,
+                                    ),
+                                  )
+                                : null,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _jaune,
+                              foregroundColor: Colors.black,
+                            ),
+                            child: const Text('Confirmer'),
+                          ),
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),

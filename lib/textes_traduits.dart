@@ -25,6 +25,7 @@ const _traductions = <String, List<String>>{
   "Accès indisponible": ["Access unavailable", "الوصول غير متاح"],
   "Accès interdit": ["Access denied", "الوصول ممنوع"],
   "Actif": ["Active", "نشط"],
+  "Activer le mode conducteur": ["Activate driver mode", "تفعيل وضع السائق"],
   "Actualiser": ["Refresh", "تحديث"],
   "Actualiser la conversation": ["Refresh conversation", "تحديث المحادثة"],
   "Actualiser la photo": ["Refresh photo", "تحديث الصورة"],

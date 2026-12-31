@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 
 import 'dart:async';
@@ -10,8 +12,9 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
 import 'main.dart';
+import 'vehicule_page.dart';
 
-const adresseDocuments = 'http://127.0.0.1:8081/profil/documents';
+const adresseDocuments = '${fiftyFiftyApiUrl}/profil/documents';
 
 const tailleMaxDocument = 2000000;
 
@@ -32,7 +35,12 @@ const iconesDocuments = <String, IconData>{
 };
 
 class VerificationConducteurPage extends StatefulWidget {
-  const VerificationConducteurPage({super.key});
+  final bool proposerActivation;
+
+  const VerificationConducteurPage({
+    super.key,
+    this.proposerActivation = false,
+  });
 
   @override
   State<VerificationConducteurPage> createState() =>
@@ -586,12 +594,13 @@ class _VerificationConducteurPageState
             style: const TextStyle(color: texteBlanc, fontSize: 15),
           ),
 
-          if (accepte) ...[
+          if (accepte && widget.proposerActivation) ...[
             const SizedBox(height: 12),
-
-            const TexteTraduit(
-              'Les droits conducteur ne sont pas encore actifs.',
-              style: TextStyle(color: texteGris, fontSize: 12),
+            FilledButton(
+              onPressed: sessionValide && dossierCharge && !occupe
+                  ? () => Navigator.pop(context, true)
+                  : null,
+              child: const TexteTraduit('Activer le mode conducteur'),
             ),
           ],
         ],
@@ -712,6 +721,25 @@ class _VerificationConducteurPageState
 
                     blocStatut(),
                     blocDecision(),
+
+                    if (widget.proposerActivation &&
+                        dossierCharge &&
+                        statut == 'brouillon')
+                      OutlinedButton.icon(
+                        onPressed: occupe
+                            ? null
+                            : () async {
+                                await Navigator.push<void>(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const VehiculePage(),
+                                  ),
+                                );
+                                if (mounted) await chargerDocuments();
+                              },
+                        icon: const Icon(Icons.directions_car_outlined),
+                        label: const TexteTraduit('Mon véhicule'),
+                      ),
 
                     const SizedBox(height: 20),
 

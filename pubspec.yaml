@@ -40,6 +40,7 @@ dependencies:
   firebase_auth: ^7.1.0
   cloud_firestore: ^7.2.0
   http: ^1.6.0
+  url_launcher: ^6.3.2
   image_picker: ^1.2.4
   google_sign_in: ^7.2.0
   flutter_localizations:
@@ -72,6 +73,8 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  assets:
+    - assets/villes_maroc.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

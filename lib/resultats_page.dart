@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 
 import 'dart:convert';
@@ -8,8 +10,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
 import 'main.dart';
+import 'etapes_trajet.dart';
+import 'point_itineraire.dart';
 
-const adresseApiReservation = 'http://127.0.0.1:8081';
+const adresseApiReservation = fiftyFiftyApiUrl;
 
 class ResultatsPage extends StatefulWidget {
   final String depart;
@@ -470,6 +474,7 @@ class _ResultatsPageState extends State<ResultatsPage> {
         role = nouveauRole;
       });
 
+      final itineraire = PointItineraire.lire(trajet['itineraire']);
       final disponibles = trajet['placesDisponibles'] as int;
       final prix = trajet['prix'] as num;
 
@@ -538,6 +543,22 @@ class _ResultatsPageState extends State<ResultatsPage> {
                         Icons.payments_outlined,
                         '${afficherPrix(prix)} par place',
                       ),
+
+                      if (itineraire.length > 2)
+                        Text(
+                          'Via ${itineraire.sublist(1, itineraire.length - 1).map((point) => point.nom).join(' → ')}',
+                          style: const TextStyle(color: texteBlanc),
+                        ),
+                      if (itineraire.isNotEmpty)
+                        TextButton.icon(
+                          onPressed: () => ouvrirCarteItineraire(
+                            dialogContext,
+                            itineraire,
+                            moto: trajet['typeVehicule'] == 'moto',
+                          ),
+                          icon: const Icon(Icons.map_outlined),
+                          label: const Text('Voir sur la carte'),
+                        ),
 
                       // AFFICHER LE ROLE REEL
                       const SizedBox(height: 15),
@@ -869,6 +890,14 @@ class _ResultatsPageState extends State<ResultatsPage> {
                   '${widget.passagers} passager(s)',
                   style: const TextStyle(color: texteGris),
                 ),
+
+                if (widget.dateRecherche case final jour?) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    MaterialLocalizations.of(context).formatCompactDate(jour),
+                    style: const TextStyle(color: texteGris),
+                  ),
+                ],
 
                 // AFFICHER LE ROLE ACTUEL
                 if (role != null) ...[

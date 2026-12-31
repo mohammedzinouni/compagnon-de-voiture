@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 import 'decision_admin_service.dart';
 
@@ -25,7 +27,7 @@ class _DossiersAdminPageState extends State<DossiersAdminPage> {
   static const texteBlanc = Color(0xFFFFFFFF);
   static const texteGris = Color(0xFFAAA7B0);
 
-  static const adresseApi = 'http://127.0.0.1:8081';
+  static const adresseApi = fiftyFiftyApiUrl;
 
   static const nomsDocuments = {
     'cin-recto': 'CIN Recto',

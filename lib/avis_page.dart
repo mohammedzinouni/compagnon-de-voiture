@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 
 import 'dart:convert';
@@ -66,7 +68,7 @@ class _AvisPageState extends State<AvisPage> {
 
     final id = Uri.encodeComponent(widget.reservationId);
 
-    final url = Uri.parse('http://127.0.0.1:8081/reservations/$id/avis');
+    final url = Uri.parse('${fiftyFiftyApiUrl}/reservations/$id/avis');
 
     final headers = {
       'Authorization': 'Bearer $token',

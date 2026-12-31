@@ -1,3 +1,5 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'textes_traduits.dart';
 import 'assistance_page.dart';
 import 'utilisateurs_admin_page.dart';
@@ -32,7 +34,7 @@ class _AdminPageState extends State<AdminPage> {
   static const texteBlanc = Color(0xFFFFFFFF);
   static const texteGris = Color(0xFFAAA7B0);
 
-  static const adresseApi = 'http://127.0.0.1:8081';
+  static const adresseApi = fiftyFiftyApiUrl;
 
   bool chargement = true;
   bool adminAutorise = false;

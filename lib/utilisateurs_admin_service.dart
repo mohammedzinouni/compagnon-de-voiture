@@ -1,10 +1,12 @@
+import 'configuration_api.dart' show fiftyFiftyApiUrl;
+
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
 class UtilisateursAdminService {
-  static const adresseApi = 'http://127.0.0.1:8081';
+  static const adresseApi = fiftyFiftyApiUrl;
 
   static Future<Map<String, dynamic>> requete(
     String chemin, {
