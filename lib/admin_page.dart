@@ -6,7 +6,7 @@ import 'utilisateurs_admin_page.dart';
 import 'historique_admin_page.dart';
 import 'dossiers_admin_page.dart';
 import 'mot_de_passe_admin.dart';
-
+import 'notification_service.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -177,7 +177,7 @@ class _AdminPageState extends State<AdminPage> {
     });
 
     try {
-      await FirebaseAuth.instance.signOut();
+      await NotificationService.deconnecter();
 
       if (!mounted) return;
 

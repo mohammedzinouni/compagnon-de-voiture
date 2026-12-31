@@ -10,7 +10,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
 import 'main.dart';
-
+import 'notification_service.dart';
 class ConnexionGoogle {
   static const adresseApi = fiftyFiftyApiUrl;
 
@@ -114,7 +114,7 @@ class ConnexionGoogle {
       if (!connexionTerminee) {
         try {
           if (uid != null && FirebaseAuth.instance.currentUser?.uid == uid) {
-            await FirebaseAuth.instance.signOut();
+            await NotificationService.deconnecter();
           }
         } catch (_) {
           // Ne pas masquer l'erreur initiale.

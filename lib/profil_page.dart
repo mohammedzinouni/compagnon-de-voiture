@@ -4,14 +4,15 @@ import 'textes_traduits.dart';
 import 'langue_service.dart';
 import 'langue_page.dart';
 import 'assistance_page.dart';
-
+import 'notifications_page.dart';
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-
+import 'notification_service.dart';
 import 'main.dart';
 import 'navigation.dart';
 import 'photo_profil.dart';
@@ -36,6 +37,9 @@ class _ProfilPageState extends State<ProfilPage> {
   String? erreurProfil;
 
   int? nombreTrajets;
+  int? notificationsNonLues;
+  int _versionNotifications = 0;
+  StreamSubscription<RemoteMessage>? _abonnementNotifications;
 
   StreamSubscription<User?>? abonnement;
   int versionSession = 0;
@@ -48,14 +52,23 @@ class _ProfilPageState extends State<ProfilPage> {
   void initState() {
     super.initState();
 
+    _abonnementNotifications = FirebaseMessaging.onMessage.listen((message) {
+      if (message.data['destinataireId'] ==
+          FirebaseAuth.instance.currentUser?.uid) {
+        chargerCompteurNotifications();
+      }
+    });
+
     abonnement = FirebaseAuth.instance.authStateChanges().listen((utilisateur) {
       if (!mounted) return;
 
       versionSession++;
+      _versionNotifications++;
 
       setState(() {
         profil = null;
         nombreTrajets = null;
+        notificationsNonLues = null;
         chargementProfil = false;
         modificationEnCours = false;
         erreurProfil = null;
@@ -70,6 +83,7 @@ class _ProfilPageState extends State<ProfilPage> {
   @override
   void dispose() {
     abonnement?.cancel();
+    _abonnementNotifications?.cancel();
     super.dispose();
   }
 
@@ -79,15 +93,15 @@ class _ProfilPageState extends State<ProfilPage> {
 
   bool get profilValide =>
       profil != null &&
-      profil?['uid'] == FirebaseAuth.instance.currentUser?.uid;
+          profil?['uid'] == FirebaseAuth.instance.currentUser?.uid;
 
   bool get estConducteur => profilValide && profil?['role'] == 'conducteur';
 
   bool get optionsBloquees =>
       chargementProfil ||
-      modificationEnCours ||
-      deconnexionEnCours ||
-      !profilValide;
+          modificationEnCours ||
+          deconnexionEnCours ||
+          !profilValide;
 
   bool sessionValide(String uid, int version) {
     return mounted &&
@@ -96,26 +110,100 @@ class _ProfilPageState extends State<ProfilPage> {
         FirebaseAuth.instance.currentUser?.uid == uid;
   }
 
+  Future<void> chargerCompteurNotifications() async {
+    if (!mounted || deconnexionEnCours) return;
+
+    final utilisateur = FirebaseAuth.instance.currentUser;
+    if (utilisateur == null) return;
+
+    final version = versionSession;
+    final requete = ++_versionNotifications;
+
+    bool valide() =>
+        sessionValide(utilisateur.uid, version) &&
+            requete == _versionNotifications;
+
+    try {
+      final token = await utilisateur.getIdToken();
+
+      if (!valide()) return;
+
+      if (token == null || token.isEmpty) {
+        throw Exception('Session invalide');
+      }
+
+      final response = await http.get(
+        Uri.parse('$_adresseProfil/notifications'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Accept': 'application/json',
+        },
+      ).timeout(const Duration(seconds: 30));
+
+      if (!valide()) return;
+
+      debugPrint('BADGE HTTP : ${response.statusCode}');
+
+      if (response.statusCode != 200) {
+        throw Exception('Erreur HTTP ${response.statusCode}');
+      }
+
+      final resultat = jsonDecode(
+        utf8.decode(response.bodyBytes),
+      );
+
+      final nombre =
+      resultat is Map ? resultat['nonLues'] : null;
+
+      debugPrint('BADGE NON LUES : $nombre');
+
+      if (nombre is! int || nombre < 0) {
+        throw Exception('Compteur invalide');
+      }
+
+      setState(() {
+        notificationsNonLues = nombre;
+      });
+    } catch (e) {
+      debugPrint('ERREUR BADGE : $e');
+
+      if (valide()) {
+        setState(() {
+          notificationsNonLues = null;
+        });
+      }
+    }
+  }
+
+  Future<void> ouvrirNotifications() async {
+    if (optionsBloquees) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const NotificationsPage()),
+    );
+    if (mounted) await chargerCompteurNotifications();
+  }
+
   // ==========================================
   // COMPTER LES TRAJETS TERMINES
   // ==========================================
 
   Future<int?> compterTrajets(
-    String route,
-    String liste,
-    String statut,
-    String token,
-    String uid,
-  ) async {
+      String route,
+      String liste,
+      String statut,
+      String token,
+      String uid,
+      ) async {
     try {
       final response = await http
           .get(
-            Uri.parse('$_adresseProfil$route'),
-            headers: {
-              'Authorization': 'Bearer $token',
-              'Accept': 'application/json',
-            },
-          )
+        Uri.parse('$_adresseProfil$route'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Accept': 'application/json',
+        },
+      )
           .timeout(const Duration(seconds: 30));
 
       if (response.statusCode != 200 ||
@@ -157,6 +245,7 @@ class _ProfilPageState extends State<ProfilPage> {
     if (utilisateur == null) return;
 
     final version = versionSession;
+    unawaited(chargerCompteurNotifications());
 
     setState(() {
       chargementProfil = true;
@@ -173,12 +262,12 @@ class _ProfilPageState extends State<ProfilPage> {
 
       final response = await http
           .get(
-            Uri.parse('$_adresseProfil/profil'),
-            headers: {
-              'Authorization': 'Bearer $token',
-              'Accept': 'application/json',
-            },
-          )
+        Uri.parse('$_adresseProfil/profil'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Accept': 'application/json',
+        },
+      )
           .timeout(const Duration(seconds: 30));
 
       if (!sessionValide(utilisateur.uid, version)) {
@@ -268,9 +357,9 @@ class _ProfilPageState extends State<ProfilPage> {
   // ==========================================
 
   Future<bool> modifierProfil(
-    String route,
-    Map<String, dynamic> donnees,
-  ) async {
+      String route,
+      Map<String, dynamic> donnees,
+      ) async {
     if (optionsBloquees) return false;
 
     final utilisateur = FirebaseAuth.instance.currentUser;
@@ -294,14 +383,14 @@ class _ProfilPageState extends State<ProfilPage> {
 
       final response = await http
           .patch(
-            Uri.parse('$_adresseProfil$route'),
-            headers: {
-              'Authorization': 'Bearer $token',
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode(donnees),
-          )
+        Uri.parse('$_adresseProfil$route'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode(donnees),
+      )
           .timeout(const Duration(seconds: 30));
 
       if (!sessionValide(utilisateur.uid, version)) {
@@ -640,7 +729,7 @@ class _ProfilPageState extends State<ProfilPage> {
     });
 
     try {
-      await FirebaseAuth.instance.signOut();
+      await NotificationService.deconnecter();
 
       if (!mounted) return;
 
@@ -649,7 +738,7 @@ class _ProfilPageState extends State<ProfilPage> {
 
         MaterialPageRoute(builder: (_) => const PageBienvenue()),
 
-        (route) => false,
+            (route) => false,
       );
     } catch (_) {
       if (!mounted) return;
@@ -683,7 +772,7 @@ class _ProfilPageState extends State<ProfilPage> {
   // OPTION DU PROFIL
   // ==========================================
 
-  Widget option(IconData icone, String titre, VoidCallback? action) {
+  Widget option(IconData icone, String titre, VoidCallback? action, {int? badge}) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
 
@@ -694,7 +783,29 @@ class _ProfilPageState extends State<ProfilPage> {
         style: const TextStyle(color: texteBlanc, fontSize: 14),
       ),
 
-      trailing: const Icon(Icons.chevron_right, color: texteGris),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (badge != null && badge > 0) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: jaunePrincipal,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                badge > 99 ? '99+' : '$badge',
+                style: const TextStyle(
+                  color: Colors.black,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          const Icon(Icons.chevron_right, color: texteGris),
+        ],
+      ),
 
       onTap: action,
     );
@@ -976,12 +1087,12 @@ class _ProfilPageState extends State<ProfilPage> {
 
                     option(
                       Icons.notifications_outlined,
-
                       'Notifications',
-
-                      () => message('Notifications : à venir'),
+                      optionsBloquees ? null : ouvrirNotifications,
+                      badge: profilValide && !deconnexionEnCours
+                          ? notificationsNonLues
+                          : null,
                     ),
-
                     const Divider(),
 
                     option(
@@ -989,7 +1100,7 @@ class _ProfilPageState extends State<ProfilPage> {
 
                       '${LangueService.traduire(context, fr: 'Langue', ar: 'اللغة', en: 'Language')} · ${LangueService.nomLangue(LangueService.locale.value.languageCode)}',
 
-                      () async {
+                          () async {
                         await Navigator.push(
                           context,
                           MaterialPageRoute(builder: (_) => const LanguePage()),
